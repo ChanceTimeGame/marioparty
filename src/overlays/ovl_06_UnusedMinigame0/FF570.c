@@ -319,9 +319,8 @@ f32 func_800F7320_UnusedMinigame0(f32 cur, f32 target, f32 step) {
     }
 
 /* The player: intro, walking (or the CPU's moves), pushing an exit gate, reaching the treasure. */
-// NON_MATCHING: masked 6 (M1h, from 17): register allocation (retail shares s1 among port, edges and the
-// counters), plus two load orders: obj->trans.x before the +100/-100 p.x reload (tried p.x = p.x - ...), and
-// 8 - unk56 before the unk2C load in the case-2 turn (tried --unk56 inline, the commuted add)
+// NON_MATCHING: masked 2 (L5, from 6): register allocation (retail shares s1 among port, edges and the counters),
+// plus one load order: retail loads obj->trans.x before the +100/-100 p.x reload (tried p.x = p.x - ...)
 #ifdef NON_MATCHING
 void func_800F75C0_UnusedMinigame0(omObjData* obj) {
     UM0MgWork* mg = obj->unk_50;
@@ -699,8 +698,11 @@ void func_800F75C0_UnusedMinigame0(omObjData* obj) {
                     break;
                 case 2:
                     if (w->unk56 != 0) {
+                        s16 n;
+
                         w->unk56--;
-                        obj->rot.y = w->unk2C + (f32)(s16)(8 - w->unk56) / 8.0 * (180.0 - w->unk2C);
+                        n = 8 - w->unk56;
+                        obj->rot.y = w->unk2C + (f32)n / 8.0 * (180.0 - w->unk2C);
                     }
                     if (--w->unk42 == 0) {
                         w->unk8 = 2;
