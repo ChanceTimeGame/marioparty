@@ -829,10 +829,14 @@ void func_800F9400_GhostGuess(omObjData* arg0, f32 max) {
         arg0->trans.z = max * func_800AEFD0(a);
     }
 }
-// register allocation of the loop's double constants (0.125 pinned in s6/s7), compare order (masked 300, structural 74 lines)
+// register allocation (masked 79, all in the first 110 instructions): retail keeps the 0 stored to
+// D_800FB700 in $f22 across func_80017A60 and builds hx/hz in a temporary (here the product goes through
+// the stack slot); tried r = hz = hy and a separate a for the store
 #ifdef NON_MATCHING
 void func_800F948C_GhostGuess(omObjData* arg0) {
-    Vec hit;
+    f32 hx;
+    f32 hy;
+    f32 hz;
     s32 hitOn;
     f32 minDist;
     omObjData* player;
@@ -849,9 +853,9 @@ void func_800F948C_GhostGuess(omObjData* arg0) {
     f32 dy;
     f32 dz;
 
-    hit.y = 0.0f;
-    hit.x = hit.y;
-    hit.z = r = hit.y;
+    hy = 0.0f;
+    hx = hy;
+    hz = r = hy;
     hitOn = 0;
     minDist = 3625.0f;
     player = D_800FBBE4_GhostGuess;
@@ -869,9 +873,9 @@ void func_800F948C_GhostGuess(omObjData* arg0) {
                 hitOn = 1;
                 r = work->unk_64 + work->unk_48;
                 a = work->unk_3C;
-                hit.x = func_800AEAC0(a) * r + player->trans.x;
-                hit.y = player->trans.y;
-                hit.z = func_800AEFD0(a) * r + player->trans.z;
+                hx = func_800AEAC0(a) * r + player->trans.x;
+                hy = player->trans.y;
+                hz = func_800AEFD0(a) * r + player->trans.z;
             }
         }
         D_800FB700_GhostGuess = func_800AEAC0(2.0f * (D_800FB6FC_GhostGuess * D_800FB6C0_GhostGuess[D_800FB6AC_GhostGuess])) * 12.0f;
@@ -905,16 +909,20 @@ void func_800F948C_GhostGuess(omObjData* arg0) {
             g->pos.y = (func_800AEAC0(D_800FB6FC_GhostGuess * D_800FB6C0_GhostGuess[D_800FB6AC_GhostGuess]) * 0.2 + 1.0) * 100.0;
             g->pos.z = func_800AEFD0(a) * D_800FB674_GhostGuess;
             old = g->rot.y;
-            g->rot.y = g->unk_44 = r = func_8009B618(a + 180.0f, 360.0);
-            if (r <= 90.0 || r >= 270.0) {
+            g->rot.y = g->unk_44 = func_8009B618(a + 180.0f, 360.0);
+            if (g->rot.y <= 90.0 || g->rot.y >= 270.0) {
                 g->rot.y = 0.0f;
             }
             if (D_800FB6A8_GhostGuess == 0) {
-                if (g->rot.y + 10.0 <= old || old <= g->rot.y - 10.0) {
+                if (old >= g->rot.y + 10.0) {
+                    g->rot.y = func_8009B618(old + 3.2, 360.0);
+                } else if (old <= g->rot.y - 10.0) {
                     g->rot.y = func_8009B618(old + 3.2, 360.0);
                 }
             } else if (D_800FB6A8_GhostGuess == 1) {
-                if (g->rot.y + 4.0 <= old || old <= g->rot.y - 4.0) {
+                if (old >= g->rot.y + 4.0) {
+                    g->rot.y = func_8009B618(old - 3.2 + 360.0, 360.0);
+                } else if (old <= g->rot.y - 4.0) {
                     g->rot.y = func_8009B618(old - 3.2 + 360.0, 360.0);
                 }
             }
@@ -922,9 +930,9 @@ void func_800F948C_GhostGuess(omObjData* arg0) {
             g->unk_48 = g->unk_4C = 362.5 / D_800FB674_GhostGuess;
             g->unk_50 = (762.5 - D_800FB674_GhostGuess) / 100.0;
             if (hitOn != 0) {
-                dx = g->pos.x - hit.x;
-                dy = g->pos.y - hit.y;
-                dz = g->pos.z - hit.z;
+                dx = g->pos.x - hx;
+                dy = g->pos.y - hy;
+                dz = g->pos.z - hz;
                 if (func_800B1750(dx * dx + dy * dy + dz * dz) < 200.0) {
                     func_80017C0C(player, 7, g->obj->trans.x, player->trans.y, g->obj->trans.z, 0.0f, func_800B0CD8(dx, dz) + 180.0f);
                     func_80060540(0x21D, 2);
@@ -981,9 +989,8 @@ void func_800F948C_GhostGuess(omObjData* arg0) {
                 func_800FB270_GhostGuess(g->obj->model[1], (s16)D_800FBC04_GhostGuess);
             }
             g->unk_34.x = g->unk_34.y = g->unk_34.z = 0.0f;
-            dx = player->trans.x - g->pos.x;
-            dz = player->trans.z - g->pos.z;
-            g->unk_40 = sqrtf(dx * dx + dz * dz);
+            g->unk_40 = sqrtf((player->trans.x - g->pos.x) * (player->trans.x - g->pos.x) +
+                              (player->trans.z - g->pos.z) * (player->trans.z - g->pos.z));
             if (g->unk_40 < minDist) {
                 minDist = g->unk_40;
                 D_800FB6A4_GhostGuess = i;
