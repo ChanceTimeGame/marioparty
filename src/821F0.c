@@ -1,52 +1,69 @@
 #include "common.h"
 #include "sdk_leo.h"
 
-// libleo leoLba_to_phys, leoLba_to_vzone (IDO-compiled: NON_MATCHING, see sdk_leo.h).
+// libleo leoLba_to_phys, leoLba_to_vzone, built with IDO 5.3 (IDO_UNITS).
 
+// leoLba_to_phys (zeldaret/oot leoutil.c). IDO 5.3 here, not OoT's 7.1: masked 31, the start_block
+// branches and register allocation differ.
 #ifdef NON_MATCHING
 u16 func_800815F0(u32 lba) {
-    u16 vzone;
-    u16 pzone;
-    u16 zone;
-    u16 start;
-    u16 cyl;
-    u16 n;
-    u16 d;
+    u16 vzone_num;
+    u16 zone_slba;
+    u16 zone_scyl;
+    u16 zone_tk;
+    u16 bad_tk_num;
+    u32 counter;
+    u16 def_offset;
+    u16 defect;
+    u8 def_zone_no;
 
     D_800E87F0.rdwr_blocks = 2 - (lba & 1);
-    if (((lba & 3) == 0) || ((lba & 3) == 3)) {
-        D_800E87F0.start_block = 0;
-    } else {
-        D_800E87F0.start_block = 1;
+    switch (lba & 3) {
+        case 0:
+        case 3:
+            D_800E87F0.start_block = 0;
+            break;
+        default:
+            D_800E87F0.start_block = 1;
+            break;
     }
-    vzone = func_800817E4(lba);
-    pzone = D_800CBD18[D_800E87E8][vzone];
+    vzone_num = func_800817E4(lba);
+    D_800E87F0.zone = def_zone_no = D_800CBD18[D_800E87E8][vzone_num];
     D_800E87F0.head = 0;
-    D_800E87F0.zone = pzone;
-    zone = pzone;
-    if (zone >= 8) {
-        D_800E87F0.zone = zone - 7;
+    if (D_800E87F0.zone > 7) {
+        D_800E87F0.zone -= 7;
         D_800E87F0.head = 1;
-        zone = (u8)(zone - 7);
     }
-    cyl = D_800CBCF8[pzone];
-    start = (vzone != 0) ? D_800CBC16[D_800E87E8 * 16 + vzone] : 0;
-    if (D_800E87F0.head != 0) {
-        D_800E87F0.cylinder = cyl - ((lba - start) >> 1);
-        cyl = D_800CBD86[zone];
+    zone_scyl = D_800CBCF8[def_zone_no];
+    if (vzone_num != 0) {
+        zone_slba = D_800CBC18[D_800E87E8][vzone_num - 1];
     } else {
-        D_800E87F0.cylinder = cyl + ((lba - start) >> 1);
+        zone_slba = 0;
     }
-    d = (pzone != 0) ? D_800E7B00[7 + pzone] : 0;
-    for (n = D_800E7B00[8 + pzone] - d; n != 0; n--) {
-        if (D_800E87F0.cylinder < (u16)(D_800E7B00[0x20 + d] + cyl)) {
+    zone_tk = (lba - zone_slba) / 2;
+    if (D_800E87F0.head != 0) {
+        D_800E87F0.cylinder = zone_scyl - zone_tk;
+        zone_scyl = D_800CBD86[D_800E87F0.zone];
+    } else {
+        D_800E87F0.cylinder = zone_scyl + zone_tk;
+    }
+    if ((u32)def_zone_no != 0) {
+        def_offset = D_800E7B00[8 + def_zone_no - 1];
+    } else {
+        def_offset = 0;
+    }
+    bad_tk_num = D_800E7B00[8 + def_zone_no] - def_offset;
+    while (bad_tk_num != 0) {
+        defect = zone_scyl + D_800E7B00[0x20 + def_offset];
+        if (D_800E87F0.cylinder < defect) {
             break;
         }
         D_800E87F0.cylinder++;
-        d++;
+        def_offset++;
+        bad_tk_num--;
     }
-    D_800E87F0.sec_bytes = D_800CBBF8[zone];
-    D_800E87F0.blk_bytes = D_800CBC04[zone];
+    D_800E87F0.sec_bytes = D_800CBBF8[D_800E87F0.zone];
+    D_800E87F0.blk_bytes = D_800CBC04[D_800E87F0.zone];
     if (D_800E87FC == 0 && lba < 12) {
         D_800E87F0.sec_bytes = 0xC0;
         D_800E87F0.blk_bytes = 0x3FC0;
@@ -57,20 +74,19 @@ u16 func_800815F0(u32 lba) {
 INCLUDE_ASM("asm/nonmatchings/821F0", func_800815F0);
 #endif
 
-#ifdef NON_MATCHING
+// leoLba_to_vzone
 u16 func_800817E4(u32 lba) {
-    u16 vzone;
+    u16 i;
+    u16* ptr;
 
-    for (vzone = 0; vzone < 16; vzone++) {
-        if (lba < D_800CBC18[D_800E87E8][vzone]) {
-            return vzone;
+    ptr = D_800CBC18[D_800E87E8];
+    for (i = 0; i < 16; i++, ptr++) {
+        if (lba < *ptr) {
+            return i;
         }
     }
     return 0xFF;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/821F0", func_800817E4);
-#endif
 
 INCLUDE_RODATA("asm/nonmatchings/821F0", D_800CBBF8);
 
