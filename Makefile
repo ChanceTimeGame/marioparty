@@ -285,6 +285,8 @@ build/src/overlays/ovl_40_ResultsScene/259EB0.c.o: CFLAGS = -G0 -mips3 -mgp32 -m
 build/src/overlays/ovl_64_ResultsEternalStar2/2B1670.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_31 225DF0.c: nop between mul.s in func_800FF35C (mul fix on)
 build/src/overlays/ovl_31_PiranhasPursuit/225DF0.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
+# ovl_31 222320.c: nop before a mul.s at a branch target in func_800F8114 (mul fix on)
+build/src/overlays/ovl_31_PiranhasPursuit/222320.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_70 2F40C0.c: nop between mul.s in func_800F846C (mul fix on)
 build/src/overlays/ovl_70_TestingRoom/2F40C0.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_06 105EA0.c: nop between back-to-back mul.d in func_800FFA64 (mul fix on)
