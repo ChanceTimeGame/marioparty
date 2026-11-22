@@ -436,14 +436,14 @@ void func_800F77F8_UnknownEndGameBonuses0(s32 count, u8* flags) {
         u8 heights[4] = { 2, 3, 4, 4 };                                                               \
         s32 msgs[4] = { m0, m0 + 1, m0 + 2, m0 + 3 };                                                 \
                                                                                                       \
-        win2 = CreateTextWindow(30, 42, widths[k - 1], heights[k - 1]);                               \
+        win = CreateTextWindow(30, 42, widths[k - 1], heights[k - 1]);                               \
         for (i = 0, j = 0; i < 4; i++) {                                                              \
             if (flags[i] != 0) {                                                                      \
                 timers[j] = i;                                                                        \
-                func_8006DA5C(win2, D_800C5218[GwPlayer[i].character], j++);                          \
+                func_8006DA5C(win, D_800C5218[GwPlayer[i].character], j++);                          \
             }                                                                                         \
         }                                                                                             \
-        SHOW_MESSAGE(win2, (s32)msgs[k - 1]);                                               \
+        SHOW_MESSAGE(win, (s32)msgs[k - 1]);                                               \
     }                                                                                                 \
     if (k == 1) {                                                                                     \
         func_8004EE14(timers[0], &D_800FA098_UnknownEndGameBonuses0, 1, NULL);                        \
@@ -469,8 +469,6 @@ void func_800F77F8_UnknownEndGameBonuses0(s32 count, u8* flags) {
 #define HAPPENINGS(i) (s8)GwPlayer[i].happening_count
 
 /* The ceremony. */
-// register allocation: the window id and an array base swap s5/s6 (masked 0)
-#ifdef NON_MATCHING
 void func_800F7C18_UnknownEndGameBonuses0(void) {
     s32 timers[4]; /* also a bonus's winners, and the sort's swap temporary */
     s32 order[4];  /* also each player's stars at the start */
@@ -484,7 +482,6 @@ void func_800F7C18_UnknownEndGameBonuses0(void) {
     s32 k;
     omObjData* obj;
     s16 win;
-    s32 win2;
 
     HuPrcSleep(16);
     func_80060128(16);
@@ -618,27 +615,27 @@ void func_800F7C18_UnknownEndGameBonuses0(void) {
         if (score[i] < 2) {
             continue;
         }
-        win2 = CreateTextWindow(30, 42, 18, 4);
+        win = CreateTextWindow(30, 42, 18, 4);
         for (j = 0, k = 0; j < 4; j++) {
             if (rank[j] == i) {
-                func_8006DA5C(win2, D_800C5218[GwPlayer[j].character], k++);
+                func_8006DA5C(win, D_800C5218[GwPlayer[j].character], k++);
             }
         }
         if (k == 4) {
-            LoadStringIntoWindow(win2, (void*)0x101, -1, -1);
+            LoadStringIntoWindow(win, (void*)0x101, -1, -1);
         } else if (k == 3) {
-            func_8006DA5C(win2, "\xA4", 3);
-            LoadStringIntoWindow(win2, (void*)0x100, -1, -1);
+            func_8006DA5C(win, "\xA4", 3);
+            LoadStringIntoWindow(win, (void*)0x100, -1, -1);
         } else {
-            func_8006DA5C(win2, "", 2);
-            func_8006DA5C(win2, "", 3);
-            LoadStringIntoWindow(win2, (void*)0xFF, -1, -1);
+            func_8006DA5C(win, "", 2);
+            func_8006DA5C(win, "", 3);
+            LoadStringIntoWindow(win, (void*)0xFF, -1, -1);
         }
-        func_8006E070(win2, 0);
-        ShowTextWindow((s16)win2);
+        func_8006E070(win, 0);
+        ShowTextWindow((s16)win);
         PlaySound(0x432);
-        WaitForTextConfirmation(win2);
-        HideTextWindow((s16)win2);
+        WaitForTextConfirmation(win);
+        HideTextWindow((s16)win);
         func_8003FCD4();
         func_8003FC94();
         for (j = 0; j < 4; j++) {
@@ -707,21 +704,21 @@ void func_800F7C18_UnknownEndGameBonuses0(void) {
             }
         }
         if (score[i] == 2 || score[i] == 4) {
-            win2 = CreateTextWindow(30, 60, 15, 1);
-            func_8006DA5C(win2, D_800C5218[GwPlayer[order[0]].character], 0);
+            win = CreateTextWindow(30, 60, 15, 1);
+            func_8006DA5C(win, D_800C5218[GwPlayer[order[0]].character], 0);
             rank[order[1]] = i + 1;
             if (score[i] == 4) {
                 rank[order[2]] = i + 2;
                 rank[order[3]] = i + 3;
             }
-            SHOW_MESSAGE(win2, 0x102);
+            SHOW_MESSAGE(win, 0x102);
         } else {
-            win2 = CreateTextWindow(30, 60, 16, 2);
+            win = CreateTextWindow(30, 60, 16, 2);
             for (j = 0; j < 3; j++) {
-                func_8006DA5C(win2, D_800C5218[GwPlayer[order[j]].character], j);
+                func_8006DA5C(win, D_800C5218[GwPlayer[order[j]].character], j);
                 rank[order[j]] = i + j;
             }
-            SHOW_MESSAGE(win2, 0x103);
+            SHOW_MESSAGE(win, 0x103);
         }
         func_80041370();
     }
@@ -795,18 +792,6 @@ void func_800F7C18_UnknownEndGameBonuses0(void) {
         HuPrcVSleep();
     }
 }
-#else
-/* the local arrays' templates and strings, which the asm references by name */
-const u8 D_800FA1F0_UnknownEndGameBonuses0[4] __attribute__((section(".rodata"))) = { 15, 17, 17, 17 };
-const u8 D_800FA1F4_UnknownEndGameBonuses0[4] __attribute__((section(".rodata"))) = { 2, 3, 4, 4 };
-const s32 D_800FA1F8_UnknownEndGameBonuses0[4] __attribute__((section(".rodata"))) = { 0x109, 0x10A, 0x10B, 0x10C };
-const s32 D_800FA208_UnknownEndGameBonuses0[4] __attribute__((section(".rodata"))) = { 0x10E, 0x10F, 0x110, 0x111 };
-const u8 D_800FA218_UnknownEndGameBonuses0[4] __attribute__((section(".rodata"))) = { 17, 17, 17, 19 };
-const s32 D_800FA21C_UnknownEndGameBonuses0[4] __attribute__((section(".rodata"))) = { 0x113, 0x114, 0x115, 0x116 };
-const char D_800FA22C_UnknownEndGameBonuses0[] __attribute__((section(".rodata"))) = "\xA4";
-const char D_800FA230_UnknownEndGameBonuses0[] __attribute__((section(".rodata"))) = "";
-INCLUDE_ASM("asm/nonmatchings/overlays/ovl_42_UnknownEndGameBonuses0/278ED0", func_800F7C18_UnknownEndGameBonuses0);
-#endif
 
 void func_800F98CC_UnknownEndGameBonuses0(void) {
     if (func_80072718() == 0) {
