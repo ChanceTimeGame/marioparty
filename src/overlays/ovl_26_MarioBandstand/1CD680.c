@@ -1267,9 +1267,6 @@ INCLUDE_ASM("asm/nonmatchings/overlays/ovl_26_MarioBandstand/1CD680", func_800F9
 #endif
 
 /* The backing musicians next to a player's instrument (kinds 1-3: two of them for kind 1). */
-// NON_MATCHING: register allocation (raw 4, masked 0): the D_800FD714 model store swaps v0/v1.
-// M1g: `kind = work; if (kind == 0) return; kind--;` reads work[0] once; tried a chained h store
-#ifdef NON_MATCHING
 s32 func_800FA028_MarioBandstand(omObjData* obj, s32 slot) {
     s32 count;
     s32 j;
@@ -1305,8 +1302,7 @@ s32 func_800FA028_MarioBandstand(omObjData* obj, s32 slot) {
         func_80025BB8(m, obj->motion[0x17]);
         func_80025EB4(m, 2, 2);
         if (D_800FD714_MarioBandstand >= 0) {
-            h = func_80023FC8(D_800FD714_MarioBandstand);
-            obj->model[slot++] = h;
+            h = obj->model[slot++] = func_80023FC8(D_800FD714_MarioBandstand);
             func_800370D4(h);
             func_80025798(h, pos->x, pos->y, pos->z);
             func_80025830(h, 0.8f, 0.8f, 0.8f);
@@ -1349,9 +1345,6 @@ s32 func_800FA028_MarioBandstand(omObjData* obj, s32 slot) {
     }
     return slot;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/overlays/ovl_26_MarioBandstand/1CD680", func_800FA028_MarioBandstand);
-#endif
 
 /* The stick's direction for a human player: 0 up, 1 left, 2 down, 3 right, 4 centred, -1 none. */
 s32 func_800FA448_MarioBandstand(omObjData* obj) {

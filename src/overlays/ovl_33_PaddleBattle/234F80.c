@@ -1752,6 +1752,7 @@ void func_800FD51C_PaddleBattle(s16 model) {
 }
 
 // register allocation (masked 0, raw 12: g/g30 get s1/s2 swapped); i reused for both malloc sizes; tried g/g30 declaration order
+// perm5: raw 0 only via a copy of m and an if on uninitialised g30 duplicating the loop body (not taken)
 #ifdef NON_MATCHING
 void func_800FD570_PaddleBattle(PBCol* e, s16 model) {
     unk2C0C0StructC0* m;

@@ -293,6 +293,7 @@ void func_800F7074_DeepSeaDivers(omObjData* obj) {
     }
 }
 // register allocation: retail keeps sprite in s3 (the loop counter's register); tried reusing i, decl order (masked 3); M1g: s32/u16 sprite, reusing m (no change)
+// perm5: raw 0 only with sprite as the loop counter (i dropped) plus a do {} while (0) around InitSprite and the Vtx malloc (fakematch, not taken)
 #ifdef NON_MATCHING
 void func_800F70F4_DeepSeaDivers(omObjData* obj) {
     s16 sprite;
