@@ -222,8 +222,9 @@ void func_800FB514_YoshisTropicalIslandEndingScene(omObjData* obj) {
     }
 }
 
-// register allocation (masked 0, raw 58): the ring/stone loops now match with their own locals; the FPRs of
-// speed, scale and the 0.05 constant differ from the ring descent on (tried speed reused as scale)
+// register allocation (masked 0, raw 43): the ring descent and the first scale-down now match with angle as
+// their float; from the stone scale-up on, scale/angle take $f22/$f24 where retail has $f24/$f26 and (f32)(i + 1)
+// is in $f26, retail $f22 (tried speed and scale as separate locals: raw 58)
 #ifdef NON_MATCHING
 void func_800FB648_YoshisTropicalIslandEndingScene(void) {
     Object* stones[7];
@@ -233,7 +234,6 @@ void func_800FB648_YoshisTropicalIslandEndingScene(void) {
     omObjData* ring;
     f32 angle;
     f32 x;
-    f32 speed;
     f32 scale;
     f32 n;
     s32 i;
@@ -293,11 +293,11 @@ void func_800FB648_YoshisTropicalIslandEndingScene(void) {
     SetFadeInTypeAndTime(2, 0x10);
     PlaySound(0x48);
     HuPrcSleep(0x10);
-    speed = -7.5f;
+    angle = -7.5f;
     while (ring->trans.x >= 270.0f) {
-        ring->trans.x += speed;
+        ring->trans.x += angle;
         if (ring->trans.x <= 300.0f) {
-            speed += 0.5;
+            angle += 0.5;
         }
         HuPrcVSleep();
     }
@@ -314,8 +314,8 @@ void func_800FB648_YoshisTropicalIslandEndingScene(void) {
     HuPrcSleep(0xF);
     SetFadeInTypeAndTime(0, 0xA);
     HuPrcSleep(0x1E);
-    for (scale = ring->scale.x; scale >= 0.0f; scale -= 0.05f) {
-        ring->scale.x = scale;
+    for (angle = ring->scale.x; angle >= 0.0f; angle -= 0.05f) {
+        ring->scale.x = angle;
         HuPrcVSleep();
     }
     ring->scale.x = 0.0f;
