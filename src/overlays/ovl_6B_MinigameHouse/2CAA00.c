@@ -9,7 +9,7 @@ void func_80060440(s16, s16);
 void func_8006035C(s16, s8);
 void func_800594E4(s16, u16);
 extern s8 ContStkY[];
-#define HOUSE_ABS(x) ((x) < 0 ? -(x) : (x))
+int abs(int);
 f32 func_80059E28(f32 a, f32 b);
 void func_800F8324_MinigameHouse(void);
 void func_800F8514_MinigameHouse(void);
@@ -909,9 +909,9 @@ void func_800F8540_MinigameHouse(s16 arg0) {
     func_800672DC(D_80100630_MinigameHouse, 6, hund, 0);
     func_800672B0(D_80100630_MinigameHouse, 6, 1);
 }
-// masked 294 (was 345): the result ladder now calls LoadStringIntoWindow per arm (retail cross-jumps
-// the tails) and both windows come from D010; left: retail computes x % 30 before x / 30 without CSE
-// for both time strings (tried a separate t = rec % 30), float allocation, and where x/y take s16
+// register allocation (masked 112): snd2 is spilled and 12.0f is not kept in a GPR (retail s6/s7, frame
+// 8 bytes smaller); the record string's turns / 30 is CSE'd with t = turns % 30 where retail recomputes it
+// (tried t = turns; t %= 30 and t = call; turns = t)
 #ifdef NON_MATCHING
 void func_800F8860_MinigameHouse(void) {
     Vec3f rotv;
@@ -924,19 +924,16 @@ void func_800F8860_MinigameHouse(void) {
     s32 win;
     s32 w2;
     TextWindow* tw;
-    s32 rec;
     s32 i;
     s32 t;
-    s32 x;
-    s32 y;
     s16 dir;
     s16 r;
     s32 timer;
     s32 snd;
     s32 snd2;
     s32 turns;
-    s32 vol;
-    s32 pitch;
+    s8 vol;
+    s16 pitch;
     f32 startAng;
     f32 curAng;
     f32 diff;
@@ -947,19 +944,21 @@ void func_800F8860_MinigameHouse(void) {
     f32 ang;
     f32 fall;
     f32 spin;
-    f32 radius;
     f32 px;
+    f32 py;
+    f32 ry;
     f32 pz;
-    u8 port;
+    s32 port;
 
     snd = -1;
     func_800F6970_MinigameHouse(6);
     win = D010(0xC8, 0x4C, 0x60, 0x5A, 0, 0);
     func_8006E070(win, 0);
-    rec = func_800594FC(4);
-    sprintf(buf, "0\\%02d[%02d", rec / 30, ((rec % 30) * 100) / 30);
+    turns = func_800594FC(4);
+    t = turns % 30;
+    sprintf(buf, "0\\%02d[%02d", turns / 30, (t * 100) / 30);
     func_8006DA5C(win, buf, 0);
-    t = rec - 10;
+    t = turns - 10;
     if (t < 0) {
         t = 0;
     }
@@ -994,7 +993,7 @@ void func_800F8860_MinigameHouse(void) {
         HuPrcVSleep();
     }
     startAng = func_800B0CD8(ContStkY[port], ContStkX[port]);
-    if (HOUSE_ABS(dir) == 1) {
+    if (abs(dir) == 1) {
         dir *= 2;
     }
     func_80025EB4(D_80100620_MinigameHouse->model[0], 2, 2);
@@ -1003,7 +1002,7 @@ void func_800F8860_MinigameHouse(void) {
     for (i = 0; i < 300; i++) {
         r = func_80009E4C(port, 8, ContStkX[port], ContStkY[port]);
         curAng = func_800B0CD8(ContStkY[port], ContStkX[port]);
-        if (HOUSE_ABS(r) == 2) {
+        if (abs(r) == 2) {
             if (dir == r) {
                 turns += 4;
                 func_80060F04(0, 5, 0, 5);
@@ -1013,8 +1012,8 @@ void func_800F8860_MinigameHouse(void) {
             }
             dir = r;
         }
-        timer--;
         D_80100620_MinigameHouse->trans.y = (turns & 1) * 0.5f + 73.0f;
+        timer--;
         if (timer < 0) {
             func_80025EB4(D_80100620_MinigameHouse->model[0], 1, 1);
             if ((s16)snd != -1) {
@@ -1025,10 +1024,10 @@ void func_800F8860_MinigameHouse(void) {
         func_80079078(10 - i / 30);
         HuPrcVSleep();
     }
-    if (dir <= 0) {
-        diff = startAng - curAng;
-    } else {
+    if (dir > 0) {
         diff = curAng - startAng;
+    } else {
+        diff = startAng - curAng;
     }
     while (diff < 0.0f) {
         diff += 360.0f;
@@ -1046,10 +1045,10 @@ void func_800F8860_MinigameHouse(void) {
     s = D_80100620_MinigameHouse->scale.x;
     for (i = 0; i < 10; i++) {
         D_80100620_MinigameHouse->rot.x -= 2.0f;
-        if (i >= 5) {
-            s -= 0.025f;
-        } else {
+        if (i < 5) {
             s += 0.025f;
+        } else {
+            s -= 0.025f;
         }
         D_80100620_MinigameHouse->scale.x = D_80100620_MinigameHouse->scale.y = D_80100620_MinigameHouse->scale.z = s;
         HuPrcVSleep();
@@ -1098,21 +1097,22 @@ void func_800F8860_MinigameHouse(void) {
         if (spd < 10.0f) {
             spd = 48.4f;
         }
+        ry = ang + 90.0f + sway / 2.0f;
         D_80100620_MinigameHouse->rot.x = (spd - D_80100620_MinigameHouse->rot.x) / 10.0f + D_80100620_MinigameHouse->rot.x;
-        D_80100620_MinigameHouse->rot.y = func_80059E28(ang + 90.0f + sway / 2.0f, D_80100620_MinigameHouse->rot.y) / 10.0f + D_80100620_MinigameHouse->rot.y;
+        D_80100620_MinigameHouse->rot.y = func_80059E28(ry, D_80100620_MinigameHouse->rot.y) / 10.0f + D_80100620_MinigameHouse->rot.y;
         D_80100620_MinigameHouse->rot.z = (sway - D_80100620_MinigameHouse->rot.z) / 10.0f + D_80100620_MinigameHouse->rot.z;
         bob += 0.3f;
         if (bob > 19.2f) {
             bob = 0.0f;
         }
         func_80060440(snd2, (s32)(bob * 31.25f) - 600);
-        radius = sway + 100.0f;
-        px = func_800AEAC0(ang) * radius;
-        pz = func_800AEFD0(ang) * radius + 130.0f;
+        px = func_800AEAC0(ang) * (sway + 100.0f);
+        py = bob + 73.0f;
+        pz = func_800AEFD0(ang) * (sway + 100.0f) + 130.0f;
         D_80100620_MinigameHouse->trans.x = (px - D_80100620_MinigameHouse->trans.x) / 12.0f + D_80100620_MinigameHouse->trans.x;
-        D_80100620_MinigameHouse->trans.y = (bob + 73.0f - D_80100620_MinigameHouse->trans.y) / 5.0f + D_80100620_MinigameHouse->trans.y;
-        ang += 1.0f;
+        D_80100620_MinigameHouse->trans.y = (py - D_80100620_MinigameHouse->trans.y) / 5.0f + D_80100620_MinigameHouse->trans.y;
         D_80100620_MinigameHouse->trans.z = (pz - D_80100620_MinigameHouse->trans.z) / 12.0f + D_80100620_MinigameHouse->trans.z;
+        ang += 1.0f;
         if (ang > 360.0f) {
             ang -= 360.0f;
         }
@@ -1147,12 +1147,11 @@ void func_800F8860_MinigameHouse(void) {
         if (D_80100620_MinigameHouse->trans.y < 5.0f) {
             break;
         }
-        radius = sway + 100.0f;
-        px = func_800AEAC0(ang) * radius;
-        pz = func_800AEFD0(ang) * radius + 130.0f;
+        px = func_800AEAC0(ang) * (sway + 100.0f);
+        pz = func_800AEFD0(ang) * (sway + 100.0f) + 130.0f;
         D_80100620_MinigameHouse->trans.x = (px - D_80100620_MinigameHouse->trans.x) / 12.0f + D_80100620_MinigameHouse->trans.x;
-        ang += 1.0f;
         D_80100620_MinigameHouse->trans.z = (pz - D_80100620_MinigameHouse->trans.z) / 12.0f + D_80100620_MinigameHouse->trans.z;
+        ang += 1.0f;
         if (ang > 360.0f) {
             ang -= 360.0f;
         }
@@ -1199,12 +1198,10 @@ void func_800F8860_MinigameHouse(void) {
     func_800674F4(D_800ED60C[(s16)b].unk_04, 0, 0xFF, 0xD3, 0x4F);
     PlaySound(0x2B);
     for (i = 0; i < 100; i += 10) {
-        x = i / 5 + 0x8C;
-        y = 0x6E - (i * 0x23) / 100;
-        SetBasicSpritePos(a, x, y);
+        SetBasicSpritePos(a, i / 5 + 0x8C, 0x6E - (i * 0x23) / 100);
         s = i / 100.0f;
         SetBasicSpriteSize(a, s, s);
-        SetBasicSpritePos((u16)b, x, y);
+        SetBasicSpritePos((u16)b, i / 5 + 0x8C, 0x6E - (i * 0x23) / 100);
         SetBasicSpriteSize((u16)b, s, s);
         HuPrcVSleep();
     }
@@ -1216,13 +1213,16 @@ void func_800F8860_MinigameHouse(void) {
     tw = func_8006DD60(w2);
     func_800674F4(tw->unk_44, 8, 0x20, 0xE, 0x71);
     func_800674BC(tw->unk_44, 0, 0x8000);
-    sprintf(buf, "0\\%02d[%02d", (turns + 10) / 30, (((turns + 10) % 30) * 100) / 30);
+    t = turns + 10;
+    t %= 30;
+    sprintf(buf, "0\\%02d[%02d", (turns + 10) / 30, (t * 100) / 30);
     func_8006DA5C(w2, buf, 0);
     LoadStringIntoWindow(w2, (void*)0x74, -1, -1);
     while (func_8006FCC0(w2) != 0) {
         HuPrcVSleep();
     }
-    if ((u16)func_800594FC(4) < turns + 10) {
+    t = func_800594FC(4);
+    if (t < turns + 10) {
         func_800594E4(4, turns + 10);
         func_8006EB40(w2);
         LoadStringIntoWindow(w2, (void*)0x76, -1, -1);
@@ -1266,12 +1266,10 @@ void func_800F8860_MinigameHouse(void) {
     }
     func_80070D90(w2);
     for (i = 100; i > 0; i -= 10) {
-        x = i / 5 + 0x8C;
-        y = 0x6E - (i * 0x23) / 100;
-        SetBasicSpritePos(a, x, y);
+        SetBasicSpritePos(a, i / 5 + 0x8C, 0x6E - (i * 0x23) / 100);
         s = i / 100.0f;
         SetBasicSpriteSize(a, s, s);
-        SetBasicSpritePos((u16)b, x, y);
+        SetBasicSpritePos((u16)b, i / 5 + 0x8C, 0x6E - (i * 0x23) / 100);
         SetBasicSpriteSize((u16)b, s, s);
         HuPrcVSleep();
     }
@@ -2416,8 +2414,9 @@ const char D_801002F0_MinigameHouse[] = "\x11\n\n\x12\n\x13\n\x14";
 const char D_801002FC_MinigameHouse[] = "Will you buy\x05 5\x08 more of\nthis kind of game\xC3\xFF";
 const char D_8010032C_MinigameHouse[] = "Will you buy\x05 3\x08 more of\nthis kind of game\xC3\xFF";
 
-// register allocation (the menu-arrow object takes a spill slot; frame 8 bytes smaller) and
-// float-constant hoisting (masked 38)
+// register allocation (masked 129): frame 8 bytes smaller (one caller-save slot fewer), spr copied to a
+// saved register, the buf pointer spill and 256.0f scheduled earlier; retail shares s2 between i and the
+// order loop's n (renaming n to i fixes a beqzl there but grows the residue elsewhere)
 #ifdef NON_MATCHING
 void func_800FD2D0_MinigameHouse(void) {
     unkCommonStruct0 font;
@@ -2434,6 +2433,7 @@ void func_800FD2D0_MinigameHouse(void) {
     s32 j;
     s32 cur;
     s32 n;
+    s32 t;
     s32 count;
     s32 mg;
     s32 btn;
@@ -2482,7 +2482,7 @@ void func_800FD2D0_MinigameHouse(void) {
         func_8006E070(win, 0);
         sprintf(num, D_801002BC_MinigameHouse, (D_800C5722 & 0xF) * 2 + 1);
         func_8006DA5C(win, num, 0);
-        sprintf(buf, D_801002BC_MinigameHouse, (D_800C5722 & 0xF) * 2 - (n = D_800C5721 - 3));
+        sprintf(buf, D_801002BC_MinigameHouse, (D_800C5722 & 0xF) * 2 - (t = D_800C5721 - 3));
         func_8006DA5C(win, buf, 1);
         LoadStringIntoWindow(win, (void*)0x67, -1, -1);
         while (func_8006FCC0(win) != 0) {
@@ -2958,7 +2958,11 @@ mode:
         if (D_800C5722 & 0x10) {
             if (func_800FAE94_MinigameHouse(D_800C5720) != 0) {
                 PlaySound(0xF9);
-                sprintf(buf, (D_800C5720 == 0 || D_800C5720 == 3) ? D_801002FC_MinigameHouse : D_8010032C_MinigameHouse);
+                if (D_800C5720 == 0 || D_800C5720 == 3) {
+                    sprintf(buf, D_801002FC_MinigameHouse);
+                } else {
+                    sprintf(buf, D_8010032C_MinigameHouse);
+                }
                 D_8010055C_MinigameHouse = func_80059C28();
                 LoadStringIntoWindow(D_8010055C_MinigameHouse, buf, -1, -1);
                 while (func_8006FCC0(D_8010055C_MinigameHouse) != 0) {

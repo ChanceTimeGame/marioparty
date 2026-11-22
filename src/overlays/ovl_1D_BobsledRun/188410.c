@@ -1,5 +1,7 @@
 #include "BobsledRun.h"
 
+int abs(int);
+
 s8 D_800FF2A0_BobsledRun = -1;
 s8 D_800FF2A1_BobsledRun = -1;
 f32 D_800FF2A4_BobsledRun = 350.0f;
@@ -417,10 +419,9 @@ INCLUDE_ASM("asm/nonmatchings/overlays/ovl_1D_BobsledRun/188410", func_800F6F20_
 #endif
 
 /* The bobsled (D_800F3FB0[team]): steering, jumps, bumps and both cameras. */
-// trans.y kept in an integer register (z in f30), the bump branches not cross-jumped, block layout,
-// ground0 read lbu+sll/sra; M1f matched the fade-out sprite call (masked ~227 incl. the unit's .bss shift)
-// M1h: the census field/store flag is the .bss-relative relocations plus GCC cross-jumping the 0.1f and
-// 0.15f bump arms (one unk_40 store fewer); logic checked equal
+// L5: masked 60, raw 168, 2 instructions short (was masked 227). Left: the 0.0f constant/turn register
+// tie (turn's copy is not in the first branch's delay slot; the stick-clamp and unk_38 test nops follow
+// from it), hi's srl scheduled late, the |hi| sign test (tried s32 local, ternary: worse); logic checked equal
 #ifdef NON_MATCHING
 void func_800F78F4_BobsledRun(omObjData* obj) {
     s16 stkX;
@@ -432,20 +433,16 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
     f32 z;
     f32 accel;
     f32 turn;
-    f32 dy;
     f32 v;
     f32 f;
     f32 r;
     f32 s2;
     f32 speed;
-    f32 nx;
-    f32 nz;
     f32 push;
     f32 sp;
     f32 roll;
     f32 cy;
     f32 back;
-    f32 p;
     f32 t;
     s32 stick;
     s32 hit;
@@ -453,8 +450,7 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
     u16 mdl0;
     u8 p0;
     u8 p1;
-    s32 ground0;
-    s32 a;
+    s16 ground0;
     u32 ust;
     u32 hi;
     f32 ny;
@@ -512,8 +508,8 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
         } else {
             f = 35.0f;
         }
-        dy = v * v * f;
-        ny = y + dy;
+        v = v * v * f;
+        ny = y + v;
         if (!(work->unk_50 & 0x80)) {
             work->unk_38 += D_800B8968;
             if (D_800B8980 * 0.6f < work->unk_40) {
@@ -522,11 +518,7 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
         } else {
             work->unk_38 += 2.0f * D_800B8968;
         }
-        a = stkX;
-        if (a < 0) {
-            a = -a;
-        }
-        if (a >= 9) {
+        if (abs(stkX) >= 9) {
             if (work->unk_40 < D_800B8980 / 3.0f) {
                 turn = -(f32)stkX;
                 f = 20.0f;
@@ -542,7 +534,7 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
         work->unk_3C = turn + work->unk_3C;
         s2 = work->unk_40 * work->unk_40;
         r = func_800B1750(s2);
-        r = r / func_800B1750(s2 + dy * dy);
+        r = r / func_800B1750(s2 + v * v);
         if (r != 0.0f) {
             work->unk_4C = r * 0.9f;
         }
@@ -647,14 +639,14 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
             }
         }
         func_800FCCE8_BobsledRun(obj, &work->unk_84, turn);
-        t = func_800F93C0_BobsledRun(obj, work->unk_3C, x, y, z);
-        if (t != 65536.0f) {
-            y = t;
+        ny = func_800F93C0_BobsledRun(obj, work->unk_3C, x, y, z);
+        if (ny != 65536.0f) {
+            y = ny;
             ah = hi;
             if (ah < 0) {
                 ah = -ah;
             }
-            func_800FDCA8_BobsledRun(obj, ah, 24.0f, work->unk_3C, x, t, z);
+            func_800FDCA8_BobsledRun(obj, ah, 24.0f, work->unk_3C, x, ny, z);
             if ((ground0 != work->unk_53) & (ground0 == 1)) {
                 func_800185A4(obj, 6);
                 D_800FF2A8_BobsledRun[work->unk_58].anim = 2;
@@ -670,8 +662,8 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
     if (work->unk_38 != 1000.0f) {
         speed = speed * work->unk_4C;
     }
-    nx = x + (func_800AEAC0(work->unk_3C) * speed + D_800ED6B8);
-    nz = z + (func_800AEFD0(work->unk_3C) * speed + D_800F5254);
+    x = x + (func_800AEAC0(work->unk_3C) * speed + D_800ED6B8);
+    z = z + (func_800AEFD0(work->unk_3C) * speed + D_800F5254);
     func_8009ECB0(D_800F2B7C[obj->model[0]].unk7C, 0.0f, work->unk_3C, 0.0f);
     func_8009ECB0(D_800F2B7C[obj->model[4]].unk7C, 0.0f, work->unk_3C, 0.0f);
     func_800257E4(obj->model[4], obj->rot.x, obj->rot.y, obj->rot.z);
@@ -679,27 +671,25 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
         D_800FF8D0_BobsledRun[work->unk_58].x = D_800FF8D0_BobsledRun[work->unk_58].y =
             D_800FF8D0_BobsledRun[work->unk_58].z = 0.0f;
     } else {
-        D_800FF8D0_BobsledRun[work->unk_58].x = obj->trans.x - nx;
+        D_800FF8D0_BobsledRun[work->unk_58].x = obj->trans.x - x;
         D_800FF8D0_BobsledRun[work->unk_58].y = obj->trans.y - y;
-        D_800FF8D0_BobsledRun[work->unk_58].z = obj->trans.z - nz;
+        D_800FF8D0_BobsledRun[work->unk_58].z = obj->trans.z - z;
         func_8002956C(&D_800FF8D0_BobsledRun[work->unk_58]);
     }
-    func_800093FC(obj, nx, y, nz);
-    func_80025798(obj->model[4], nx, y, nz);
+    func_800093FC(obj, x, y, z);
+    func_80025798(obj->model[4], x, y, z);
     push = func_800B1750(D_800ED6B8 * D_800ED6B8 + D_800F5254 * D_800F5254);
     if (push != 0.0f) {
         sp = work->unk_40;
-        hit = 0;
         if (push < sp * 0.4f) {
             work->unk_40 = -push * 0.1f + sp;
-        } else {
+            hit = 0;
+        } else if (push < sp * 0.8f) {
+            work->unk_40 = -push * 0.15f + sp;
             hit = 1;
-            if (push < sp * 0.8f) {
-                work->unk_40 = -push * 0.15f + sp;
-            } else {
-                work->unk_40 = -push * 0.2f + work->unk_40;
-                hit = 2;
-            }
+        } else {
+            work->unk_40 = -push * 0.2f + work->unk_40;
+            hit = 2;
         }
         if (D_800ED430 == 1 && D_800FF2A8_BobsledRun[work->unk_58].unk44 == 0) {
             PlaySound(0x29E);
@@ -736,8 +726,8 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
     if (D_800FF2A8_BobsledRun[work->unk_58].timer < 30) {
         CRotM[work->unk_58].y = roll + work->unk_3C + 180.0f;
         D_800FF340_BobsledRun[work->unk_58] = roll * work->unk_40 * -0.003f;
-        cy = 200.0f - (sp = work->unk_40);
-        back = 2.0f * sp - D_800FF2A8_BobsledRun[work->unk_58].roll;
+        cy = 200.0f - work->unk_40;
+        back = 2.0f * work->unk_40 - D_800FF2A8_BobsledRun[work->unk_58].roll;
         CenterM[work->unk_58].x = obj->trans.x - func_800AEAC0(roll + work->unk_3C) * back;
         CenterM[work->unk_58].y = cy + obj->trans.y + 2.0f * D_800FF2A8_BobsledRun[work->unk_58].roll;
         CenterM[work->unk_58].z = obj->trans.z - func_800AEFD0(roll + work->unk_3C) * back;
@@ -757,11 +747,12 @@ void func_800F78F4_BobsledRun(omObjData* obj) {
             if (CRotM[work->unk_58].x > 350.0f) {
                 CRotM[work->unk_58].x = 350.0f;
             }
-            CenterM[work->unk_58].y = (200.0f - work->unk_40 * work->unk_38) + obj->trans.y;
+            cy = 200.0f - work->unk_40 * work->unk_38;
+            CenterM[work->unk_58].y = cy + obj->trans.y;
         }
-        p = 1.0 - (y + 12500.0f) / 23000.0f;
-        if (D_800FF2A8_BobsledRun[work->unk_58].progress < p) {
-            D_800FF2A8_BobsledRun[work->unk_58].progress = p;
+        ny = 1.0 - (y + 12500.0f) / 23000.0f;
+        if (D_800FF2A8_BobsledRun[work->unk_58].progress < ny) {
+            D_800FF2A8_BobsledRun[work->unk_58].progress = ny;
         }
     } else if (D_800FF2A8_BobsledRun[work->unk_58].timer > 40) {
         obj->func_ptr = NULL;

@@ -549,9 +549,9 @@ void func_800F7AA0_PiranhasPursuit(omObjData* obj) {
 
 /* The solo runner: input (or the CPU), running, jumping over the course pieces, riding a log,
    being caught at the end, and the coin shower. */
-// NON_MATCHING: register allocation and branchless index (masked 91, raw 252; calls and stores equal). M1h: retail's
-// speed local (f20) is reloaded at the x += join and reused by the CPU jump test, and the landing product is an if/else;
-// retail still loads (f64)0.8f first (rodata order 0.8 before the u32 fix-up; an inline rand() call changed nothing)
+// NON_MATCHING: masked 2 (L5, from 91), register allocation (retail p in s5, i in s4, o in s3; ours one lower; local
+// order tried). The one masked hunk: retail loads (f64)0.8f into f6 right after func_800F9D40 and adds it as the left
+// operand (rodata 0.8 before the u32 fix-up); tried (f32)0.8, (f64)0.8f and the call inline in the expression
 #ifdef NON_MATCHING
 void func_800F8114_PiranhasPursuit(omObjData* obj) {
     Vec pos;
@@ -568,11 +568,12 @@ void func_800F8114_PiranhasPursuit(omObjData* obj) {
     f32 dx;
     f32 dist;
     f32 vy;
+    f32 sq;
     f32 speed;
     f32 s;
     u32 r;
     s16 mot;
-    s16 caught;
+    s32 caught;
     PPCoin* c;
     omObjData* o;
     s32 i;
@@ -658,11 +659,11 @@ void func_800F8114_PiranhasPursuit(omObjData* obj) {
                 if (D_800B8994 < vy) {
                     vy = D_800B8994;
                 }
-                vy = vy * vy;
+                sq = vy * vy;
                 if (w->unk_38 >= 0.0f) {
-                    y += vy * -35.0f;
+                    y += sq * -35.0f;
                 } else {
-                    y += vy * 35.0f;
+                    y += sq * 35.0f;
                 }
                 w->unk_38 += D_800B8968 * 0.75;
                 if (flags & 0x20) {
@@ -825,7 +826,8 @@ void func_800F8114_PiranhasPursuit(omObjData* obj) {
                 switch (c->state) {
                     case 0:
                         j = i % 3;
-                        o = D_800F3FB0[j + (j >= D_8010020C_PiranhasPursuit)];
+                        j += j >= D_8010020C_PiranhasPursuit;
+                        o = D_800F3FB0[j];
                         func_80066DF4(c->sprite, 0, 0, o->trans.x, o->trans.y + 100.0, o->trans.z);
                         func_80067354(c->sprite, 0, 0.8f, 0.8f);
                         c->timer = 16;
@@ -954,7 +956,8 @@ void func_800F8114_PiranhasPursuit(omObjData* obj) {
         case 8:
             piece = func_800FC3F4_PiranhasPursuit(p->unk1C, 0.0f);
             dx = piece->unk34 - p->unk1C;
-            if (sqrtf(dx * dx) <= piece->unk4 + 150.0) {
+            dist = sqrtf(dx * dx);
+            if (piece->unk4 + 150.0 >= dist) {
                 switch (piece->unk2) {
                     case 2:
                         if (piece->unk0 == 0) {
@@ -971,7 +974,7 @@ void func_800F8114_PiranhasPursuit(omObjData* obj) {
                             p->unk40 = p->unk40 + p->unk40 * 0.25;
                             p->unk1C = p->unk1C - 2.5;
                         }
-                        p->unk34 = p->unk20 = func_800AEAC0(p->unk40) * 30.0f;
+                        p->unk20 = p->unk34 = func_800AEAC0(p->unk40) * 30.0f;
                         break;
                     case 4:
                     case 5:

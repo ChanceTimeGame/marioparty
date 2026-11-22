@@ -349,7 +349,10 @@ s16 func_800F6BC8_MinigameIslandFinish(s16 msg) {
 // register allocation in the balloon loops (n + 1 spilled, i/j/k registers; retail's frame is 48 bytes
 // larger) and the j loops: retail passes (s16)(j + 1) and keeps it as the new j, as for an s32 j, but
 // s32 j frees n + 1's spill and moves every register (masked 44, was 258; tails and the 0x499 window
-// are cross-jumped copies, M1h)
+// are cross-jumped copies, M1h). L5: with s32 j the only differences left are retail's n + 1 spill
+// (sw/lw 92(sp)) and the j + 1 temporary in s0 copied to j in s2 (masked 483 only from 18 missing
+// instructions); the macro's declaration order, function-scope scale/n/i/j/k and reusing i/j/k for
+// the choice loops change nothing: retail had one more value live in the balloon loops
 #ifdef NON_MATCHING
 void func_800F6D68_MinigameIslandFinish(void) {
     Vec3f pos;

@@ -1053,9 +1053,10 @@ s32 func_800F9030_AdventureModeSetup(s32 arg0, s32 arg1) {
     }
 }
 
-// regalloc and loop-invariant hoisting (masked 570): retail keeps &D_80102588 in s8 and the piece
-// base in s0 across the loops, ours rematerialises them; the byte tests merge into one word test once
-// they go through omObjData::work (4-aligned), and p = &AMS_PIECES[i] gives retail's base-register stores
+// register allocation (2774 vs 2772 instructions, ~27 masked lines once branch targets are ignored): with a
+// variable per role (idx/cnt for the slot counts, i/j in case 7, i for the menu result) &D_80102588 gets fp as
+// in retail; left: the piece base (cases 1 and 12) is hoisted to the top and spilled where retail keeps it in s0
+// per loop, F88/obj/D_80101FD8 take a permutation of retail's s-registers, and three delay slots differ
 #ifdef NON_MATCHING
 void func_800F9090_AdventureModeSetup(void) {
     s32 prev[4];
@@ -1068,8 +1069,10 @@ void func_800F9090_AdventureModeSetup(void) {
     s32 j;
     s32 k;
     s32 n;
+    s32 idx;
+    s32 cnt;
+    s32* nb;
     s32 dir;
-    s32 res;
 
     while (1) {
         obj = D_80101FA8_AdventureModeSetup;
@@ -1108,16 +1111,16 @@ void func_800F9090_AdventureModeSetup(void) {
             for (i = 0; i < 6; i++) {
                 D_80101F88_AdventureModeSetup[i]->work[2] = 1;
             }
-            for (i = 0, n = 0; n < AMS_COUNT; i++) {
+            for (i = 0, j = 0; j < AMS_COUNT; i++) {
                 if (AMS_ACTIVE[i] != 0) {
-                    D_80101A10_AdventureModeSetup[i] = n;
-                    D_80101F88_AdventureModeSetup[n]->work[2] = 2;
-                    n++;
+                    D_80101A10_AdventureModeSetup[i] = j;
+                    D_80101F88_AdventureModeSetup[j]->work[2] = 2;
+                    j++;
                 }
             }
-            for (i = AMS_CUR, n = 0; n < AMS_COUNT; i++) {
+            for (i = AMS_CUR, j = 0; j < AMS_COUNT; i++) {
                 if (AMS_ACTIVE[i] != 0) {
-                    n++;
+                    j++;
                     q = D_80101FC8_AdventureModeSetup[i];
                     o = D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[i]];
                     q->work[1] = 2;
@@ -1134,13 +1137,13 @@ void func_800F9090_AdventureModeSetup(void) {
             } else {
                 D_80101E7C_AdventureModeSetup = 0;
             }
-            for (j = 0, n = 0; j < 4; j++) {
+            for (j = 0, i = 0; j < 4; j++) {
                 if (AMS_SLOTS[j] != -1) {
-                    n += D_80101F88_AdventureModeSetup[AMS_SLOTS[j]]->work[1] == 0 &&
+                    i += D_80101F88_AdventureModeSetup[AMS_SLOTS[j]]->work[1] == 0 &&
                          (D_80101F88_AdventureModeSetup[AMS_SLOTS[j]]->work[3] & 4);
                 }
             }
-            if (n >= AMS_COUNT) {
+            if (i >= AMS_COUNT) {
                 if (D_801025BC_AdventureModeSetup == 0) {
                     obj->work[1] = 0;
                 }
@@ -1155,19 +1158,19 @@ void func_800F9090_AdventureModeSetup(void) {
                         }
                     }
                     if (j < 4) {
-                        for (k = 0, n = j; k < 5; k++) {
-                            if (AMS_ACTIVE[k] != 0) {
-                                if (n-- == 0) {
+                        for (idx = 0, cnt = j; idx < 5; idx++) {
+                            if (AMS_ACTIVE[idx] != 0) {
+                                if (cnt-- == 0) {
                                     break;
                                 }
                             }
                         }
-                        q = D_80101FC8_AdventureModeSetup[k];
+                        q = D_80101FC8_AdventureModeSetup[idx];
                         q->work[1] = 2;
                         q->trans.x = o->trans.x;
                         q->trans.y = o->trans.y;
                         q->trans.z = o->trans.z;
-                        D_80101A10_AdventureModeSetup[k] = i;
+                        D_80101A10_AdventureModeSetup[idx] = i;
                     }
                     o->work[2] = 2;
                     o->work[3] &= ~3;
@@ -1185,10 +1188,10 @@ void func_800F9090_AdventureModeSetup(void) {
                 }
                 if (o->work[3] & 1) {
                     o->work[3] &= ~1;
-                    for (j = 0, k = 0; k < i; k++) {
-                        j += AMS_ACTIVE[k] != 0;
+                    for (cnt = 0, idx = 0; idx < i; idx++) {
+                        cnt += AMS_ACTIVE[idx] != 0;
                     }
-                    AMS_SLOTS[j] = -1;
+                    AMS_SLOTS[cnt] = -1;
                     if (D_80101FC8_AdventureModeSetup[i]->work[1] == 0) {
                         D_80101FC8_AdventureModeSetup[i]->work[1] = 2;
                     }
@@ -1216,10 +1219,10 @@ void func_800F9090_AdventureModeSetup(void) {
                             obj->work[1] = 0;
                         }
                     }
-                    for (j = 0, k = 0; k < i; k++) {
-                        j += AMS_ACTIVE[k] != 0;
+                    for (cnt = 0, idx = 0; idx < i; idx++) {
+                        cnt += AMS_ACTIVE[idx] != 0;
                     }
-                    if (AMS_SLOTS[j] != -1) {
+                    if (AMS_SLOTS[cnt] != -1) {
                         D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[i]]->work[2] = 2;
                         D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[i]]->work[3] |= 1;
                         D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[i]]->work[1] = 8;
@@ -1255,21 +1258,22 @@ void func_800F9090_AdventureModeSetup(void) {
                     func_8006CE64(i, 2, 3, 10);
                     AMS_SLOTS[n - 1] = D_80101A10_AdventureModeSetup[i];
                     D_80101FC8_AdventureModeSetup[i]->work[1] = 1;
-                    for (j = 0, k = 0; k <= i; k++) {
-                        j += AMS_ACTIVE[k] != 0;
+                    for (cnt = 0, idx = 0; idx <= i; idx++) {
+                        cnt += AMS_ACTIVE[idx] != 0;
                     }
-                    D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[i]]->work[1] = j + 2;
+                    D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[i]]->work[1] = cnt + 2;
                     goto end;
                 }
                 if (dir != -1) {
                     prev[i] = D_80101A10_AdventureModeSetup[i];
                     if ((D_80101A10_AdventureModeSetup[i] = func_800F9030_AdventureModeSetup(dir, D_80101A10_AdventureModeSetup[i])) == -1) {
                         D_80101A10_AdventureModeSetup[i] = prev[i];
-                        k = dir + 2;
-                        if (k >= 4) {
-                            k = dir - 2;
+                        cnt = dir + 2;
+                        if (cnt >= 4) {
+                            cnt = dir - 2;
                         }
-                        if ((D_80101A10_AdventureModeSetup[i] = func_800F9030_AdventureModeSetup(k, (*(AMS_NEIGHBORS + D_80101A10_AdventureModeSetup[i]))[dir])) == -1) {
+                        nb = AMS_NEIGHBORS[D_80101A10_AdventureModeSetup[i]];
+                        if ((D_80101A10_AdventureModeSetup[i] = func_800F9030_AdventureModeSetup(cnt, nb[dir])) == -1) {
                             D_80101A10_AdventureModeSetup[i] = prev[i];
                         }
                     }
@@ -1313,43 +1317,43 @@ void func_800F9090_AdventureModeSetup(void) {
             if (D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[AMS_CUR]]->work[1] != 0) {
                 break;
             }
-            for (j = 0; j < 4; j++) {
-                if (AMS_SLOTS[j] == -1) {
+            for (i = 0; i < 4; i++) {
+                if (AMS_SLOTS[i] == -1) {
                     break;
                 }
             }
-            if (j < 1 || j > 3) {
+            if (i < 1 || i > 3) {
                 while (1) {
                 }
             }
-            o = D_80101F88_AdventureModeSetup[AMS_SLOTS[j - 1]];
+            o = D_80101F88_AdventureModeSetup[AMS_SLOTS[i - 1]];
             if (o->work[3] & 2) {
                 o->work[2] = 1;
-                D_80101F88_AdventureModeSetup[AMS_SLOTS[j - 1]]->work[3] &= ~3;
-                AMS_SLOTS[j - 1] = -1;
+                D_80101F88_AdventureModeSetup[AMS_SLOTS[i - 1]]->work[3] &= ~3;
+                AMS_SLOTS[i - 1] = -1;
             }
             if (D_80101FC8_AdventureModeSetup[AMS_CUR]->work[1] != 5) {
                 break;
             }
             if (ContDStkTrg[AMS_CUR] & 0x4000) {
-                for (j = 0; j < 6; j++) {
-                    if (D_80101F88_AdventureModeSetup[j]->work[1] != 0) {
+                for (i = 0; i < 6; i++) {
+                    if (D_80101F88_AdventureModeSetup[i]->work[1] != 0) {
                         break;
                     }
                 }
-                if (j < 6) {
+                if (i < 6) {
                     goto dpad7;
                 }
-                for (j = 0; j < 4; j++) {
-                    if (AMS_SLOTS[j] == -1) {
+                for (i = 0; i < 4; i++) {
+                    if (AMS_SLOTS[i] == -1) {
                         break;
                     }
                 }
-                if (AMS_COUNT >= j) {
-                    for (k = j - 1; k >= 0; k--) {
+                if (AMS_COUNT >= i) {
+                    for (j = i - 1; j >= 0; j--) {
                         D_80101FC8_AdventureModeSetup[AMS_CUR]->work[1] = 1;
-                        D_80101F88_AdventureModeSetup[AMS_SLOTS[k]]->work[3] |= 2;
-                        D_80101F88_AdventureModeSetup[AMS_SLOTS[k]]->work[1] = 8;
+                        D_80101F88_AdventureModeSetup[AMS_SLOTS[j]]->work[3] |= 2;
+                        D_80101F88_AdventureModeSetup[AMS_SLOTS[j]]->work[1] = 8;
                     }
                     func_80071E80(D_801025B4_AdventureModeSetup, 1);
                     D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[AMS_CUR]]->work[2] = 1;
@@ -1358,16 +1362,16 @@ void func_800F9090_AdventureModeSetup(void) {
                     break;
                 }
                 if (D_80101F70_AdventureModeSetup != 3) {
-                    k = AMS_COUNT - 0x2A8;
+                    idx = AMS_COUNT - 0x2A8;
                 } else {
-                    k = AMS_COUNT - 0x281;
+                    idx = AMS_COUNT - 0x281;
                 }
-                LoadStringIntoWindow(D_801025B4_AdventureModeSetup, (void*)(s32)(s32)(j - k - 1), -1, -1);
+                LoadStringIntoWindow(D_801025B4_AdventureModeSetup, (void*)(s32)(s32)(i - idx - 1), -1, -1);
                 while (func_8006FCC0(D_801025B4_AdventureModeSetup) != 0) {
                     HuPrcVSleep();
                 }
-                D_80101F88_AdventureModeSetup[AMS_SLOTS[j - 1]]->work[3] |= 2;
-                D_80101F88_AdventureModeSetup[AMS_SLOTS[j - 1]]->work[1] = 8;
+                D_80101F88_AdventureModeSetup[AMS_SLOTS[i - 1]]->work[3] |= 2;
+                D_80101F88_AdventureModeSetup[AMS_SLOTS[i - 1]]->work[1] = 8;
                 break;
             }
         dpad7:
@@ -1394,38 +1398,38 @@ void func_800F9090_AdventureModeSetup(void) {
                 dir = 7;
             }
             if (ContDStkTrg[AMS_CUR] & 0x8000) {
-                for (j = 0; j < 4; j++) {
-                    if (AMS_SLOTS[j] == -1) {
+                for (i = 0; i < 4; i++) {
+                    if (AMS_SLOTS[i] == -1) {
                         break;
                     }
                 }
-                if (j < 4) {
-                    AMS_SLOTS[j] = D_80101A10_AdventureModeSetup[AMS_CUR];
+                if (i < 4) {
+                    AMS_SLOTS[i] = D_80101A10_AdventureModeSetup[AMS_CUR];
                 }
-                for (j = 0; j < 4; j++) {
-                    if (AMS_SLOTS[j] == -1) {
+                for (i = 0; i < 4; i++) {
+                    if (AMS_SLOTS[i] == -1) {
                         break;
                     }
                 }
-                if (j >= 4) {
+                if (i >= 4) {
                     D_80101FC8_AdventureModeSetup[AMS_CUR]->work[1] = 1;
                     obj->work[1] = 0;
                 } else {
                     if (D_80101F70_AdventureModeSetup != 3) {
-                        k = AMS_COUNT - 0x2A8;
+                        idx = AMS_COUNT - 0x2A8;
                     } else {
-                        k = AMS_COUNT - 0x281;
+                        idx = AMS_COUNT - 0x281;
                     }
-                    LoadStringIntoWindow(D_801025B4_AdventureModeSetup, (void*)(s32)(s32)(j - k), -1, -1);
+                    LoadStringIntoWindow(D_801025B4_AdventureModeSetup, (void*)(s32)(s32)(i - idx), -1, -1);
                     while (func_8006FCC0(D_801025B4_AdventureModeSetup) != 0) {
                         HuPrcVSleep();
                     }
                 }
-                func_80060540(D_80101A10_AdventureModeSetup[AMS_CUR] + 0x451, j - 1);
-                D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[AMS_CUR]]->work[1] = j + 2;
-                if (j < 4) {
-                    for (k = 0; k < 6; k++) {
-                        o = D_80101F88_AdventureModeSetup[k];
+                func_80060540(D_80101A10_AdventureModeSetup[AMS_CUR] + 0x451, i - 1);
+                D_80101F88_AdventureModeSetup[D_80101A10_AdventureModeSetup[AMS_CUR]]->work[1] = i + 2;
+                if (i < 4) {
+                    for (i = 0; i < 6; i++) {
+                        o = D_80101F88_AdventureModeSetup[i];
                         if (o->work[1] == 0 && o->work[2] == 0) {
                             q = D_80101FC8_AdventureModeSetup[AMS_CUR];
                             q->work[1] = 2;
@@ -1433,7 +1437,7 @@ void func_800F9090_AdventureModeSetup(void) {
                             q->trans.y = o->trans.y;
                             q->trans.z = o->trans.z;
                             o->work[2] = 2;
-                            D_80101A10_AdventureModeSetup[AMS_CUR] = k;
+                            D_80101A10_AdventureModeSetup[AMS_CUR] = i;
                             break;
                         }
                     }
@@ -1447,11 +1451,12 @@ void func_800F9090_AdventureModeSetup(void) {
             D_80101A10_AdventureModeSetup[AMS_CUR] = func_800F9030_AdventureModeSetup(dir, D_80101A10_AdventureModeSetup[AMS_CUR]);
             if (D_80101A10_AdventureModeSetup[AMS_CUR] == -1) {
                 D_80101A10_AdventureModeSetup[AMS_CUR] = prev[AMS_CUR];
-                k = dir + 2;
-                if (k >= 4) {
-                    k = dir - 2;
+                cnt = dir + 2;
+                if (cnt >= 4) {
+                    cnt = dir - 2;
                 }
-                D_80101A10_AdventureModeSetup[AMS_CUR] = func_800F9030_AdventureModeSetup(k, (*(AMS_NEIGHBORS + D_80101A10_AdventureModeSetup[AMS_CUR]))[dir]);
+                nb = AMS_NEIGHBORS[D_80101A10_AdventureModeSetup[AMS_CUR]];
+                D_80101A10_AdventureModeSetup[AMS_CUR] = func_800F9030_AdventureModeSetup(cnt, nb[dir]);
                 if (D_80101A10_AdventureModeSetup[AMS_CUR] == -1) {
                     D_80101A10_AdventureModeSetup[AMS_CUR] = prev[AMS_CUR];
                 }
@@ -1596,8 +1601,8 @@ void func_800F9090_AdventureModeSetup(void) {
                 while (func_8006FCC0(D_801025B4_AdventureModeSetup) != 0) {
                     HuPrcVSleep();
                 }
-                res = func_8006FCF0(D_801025B4_AdventureModeSetup, 2, 0);
-                switch (res) {
+                i = func_8006FCF0(D_801025B4_AdventureModeSetup, 2, 0);
+                switch (i) {
                 case 0:
                     for (j = AMS_COUNT; j < 4; j++) {
                         func_80052CCC(j, 0);
@@ -1642,14 +1647,14 @@ void func_800F9090_AdventureModeSetup(void) {
                 for (k = AMS_COUNT + 1; k < 4; k++) {
                     func_800184BC(D_80101F88_AdventureModeSetup[AMS_SLOTS[k]], 0);
                 }
-                if (res == 1) {
+                if (i == 1) {
                     break;
                 }
                 func_800184BC(D_80101F88_AdventureModeSetup[AMS_SLOTS[AMS_COUNT]], 0);
                 if (D_80101F70_AdventureModeSetup != 3) {
                     func_80071E80(D_801025B4_AdventureModeSetup, 1);
                 }
-                if (res == -1) {
+                if (i == -1) {
                     break;
                 }
                 goto tail404;
@@ -1676,8 +1681,8 @@ void func_800F9090_AdventureModeSetup(void) {
                 while (func_8006FCC0(D_801025B4_AdventureModeSetup) != 0) {
                     HuPrcVSleep();
                 }
-                res = func_8006FCF0(D_801025B4_AdventureModeSetup, 1, 0);
-                switch (res) {
+                i = func_8006FCF0(D_801025B4_AdventureModeSetup, 1, 0);
+                switch (i) {
                 case 0:
                     func_80052CCC(j, 0);
                     AMS_2500[j].unk00 = 1;
@@ -1731,8 +1736,8 @@ void func_800F9090_AdventureModeSetup(void) {
             while (func_8006FCC0(D_801025B4_AdventureModeSetup) != 0) {
                 HuPrcVSleep();
             }
-            res = func_8006FCF0(D_801025B4_AdventureModeSetup, 1, 0);
-            switch (res) {
+            i = func_8006FCF0(D_801025B4_AdventureModeSetup, 1, 0);
+            switch (i) {
             case 0:
                 obj->work[1] = 22;
                 break;
@@ -1758,9 +1763,9 @@ void func_800F9090_AdventureModeSetup(void) {
                 k = j;
                 D_80101E78_AdventureModeSetup = 0;
                 D_80101FE8_AdventureModeSetup[j]->work[1] = 1;
-                AMS_A4[j] = 0;
+                AMS_SEL.coins[j] = 0;
                 func_800184BC(D_80101F88_AdventureModeSetup[AMS_SLOTS[j]], 2);
-                if (j < AMS_COUNT) {
+                if (j < AMS_SEL.count) {
                     LoadStringIntoWindow(D_801025B4_AdventureModeSetup, (void*)(s32)0x278, -1, -1);
                 } else {
                     LoadStringIntoWindow(D_801025B4_AdventureModeSetup, (void*)(s32)0x279, -1, -1);
@@ -1773,27 +1778,27 @@ void func_800F9090_AdventureModeSetup(void) {
                 while (func_8006FCC0(D_801025B4_AdventureModeSetup) != 0) {
                     HuPrcVSleep();
                 }
-                n = 0;
-                res = func_8006FCF0(D_801025B4_AdventureModeSetup, 0, 0);
-                switch (res) {
+                i = func_8006FCF0(D_801025B4_AdventureModeSetup, 0, 0);
+                idx = 0;
+                switch (i) {
                 case 0:
                     break;
                 case 5:
-                    n++;
+                    idx++;
                 case 3:
-                    n++;
+                    idx++;
                 case 1:
-                    n++;
+                    idx++;
                 case 4:
-                    n++;
+                    idx++;
                 case 2:
-                    AMS_A4[k] = (n + 1) * 10;
-                    AMS_2530[j].unk00 = n;
+                    AMS_SEL.coins[k] = (idx + 1) * 10;
+                    AMS_2530[j].unk00 = idx;
                     D_80101FE8_AdventureModeSetup[j]->work[1] = 3;
                     D_80101FE8_AdventureModeSetup[j]->work[3] = AMS_SLOTS[k];
                     break;
                 default:
-                    AMS_A4[k] = 0;
+                    AMS_SEL.coins[k] = 0;
                     if (j != 0) {
                         j -= 2;
                     } else {

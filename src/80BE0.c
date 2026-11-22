@@ -1,7 +1,7 @@
 #include "common.h"
 
 // 64DD driver (libleo) read/write thread and mechanism control (MP2 97D60.c), built with IDO 5.3
-// (-O2 -G0 -mips2). func_80080170 does not match yet and stays asm. Its rodata
+// (-O2 -G0 -mips2). Its rodata
 // (CC700-CC770) is func_80081100's two jump tables.
 
 typedef struct LEOCmdHeader {
@@ -83,8 +83,7 @@ extern u32 D_800E87E0;
 extern u8 D_800E87E4;
 extern volatile u16 D_800E87E6;
 extern LEOTgtParam D_800E87F0;
-extern u8 D_800E9A00[0x3A0];
-extern u8 D_800E9DA0[0x3A0];
+extern u8 D_800E9A00[2][0x3A0]; // C2 syndromes of the two blocks
 extern LEORwInfo D_800EA140;
 extern OSPiHandle* D_800EA150;
 extern OSIoMesg D_800EA158;
@@ -132,48 +131,40 @@ void func_8007FFE0(void* arg) {
 }
 
 // IDO-compiled libleo (one sector transfer with C1/C2 error handling and retries)
-#ifdef NON_MATCHING
 u32 func_80080170(void) {
-    LEORwInfo info;
     u32 sense;
-    u16 blkBytes;
-    s32 retry;
-    s32 i;
-    __OSBlockInfo* blk;
-    u8* c2;
-    u32* c2w;
+    u32 block;
+    u32 retry;
+    LEORwInfo info;
 
-    blkBytes = D_800E87F0.blk_bytes;
     info.secBytes = D_800E87F0.sec_bytes;
+    info.blkBytes = D_800E87F0.blk_bytes;
     if (D_800E87E6 & 0x2000) {
-        blkBytes = info.secBytes;
+        info.blkBytes = info.secBytes;
     }
     info.dram = D_800E87D4;
-    D_800E87D4 += blkBytes;
-    info.blkBytes = blkBytes;
+    D_800E87D4 += info.blkBytes;
     if (D_800E87F0.rdwr_blocks == 2) {
-        D_800E87D4 += blkBytes;
-        info.blkBytes = blkBytes;
+        D_800E87D4 += info.blkBytes;
     }
     retry = 0;
-
-    while (TRUE) {
+    for (;;) {
         D_800EA150->transferInfo.transferMode = 1;
         D_800EA150->transferInfo.blockNum = 0;
         D_800EA150->transferInfo.block[0].C1ErrNum = 0;
         D_800EA150->transferInfo.block[0].sectorSize = info.secBytes;
         D_800EA150->transferInfo.block[0].dramAddr = info.dram;
-        D_800EA150->transferInfo.block[0].C2Addr = D_800E9A00;
+        D_800EA150->transferInfo.block[0].C2Addr = D_800E9A00[0];
         if (D_800E87E6 & 0x2000) {
             D_800E87F0.rdwr_blocks = 1;
             D_800EA150->transferInfo.transferMode = 3;
         } else if (D_800E87F0.rdwr_blocks == 2) {
             D_800EA150->transferInfo.transferMode = 2;
             D_800EA150->transferInfo.block[1] = D_800EA150->transferInfo.block[0];
-            D_800EA150->transferInfo.block[1].C2Addr = D_800E9DA0;
-            D_800EA150->transferInfo.block[1].dramAddr = (u8*)D_800EA150->transferInfo.block[1].dramAddr + info.blkBytes;
+            D_800EA150->transferInfo.block[1].C2Addr = D_800E9A00[1];
+            D_800EA150->transferInfo.block[1].dramAddr =
+                (u8*)D_800EA150->transferInfo.block[1].dramAddr + info.blkBytes;
         }
-
         sense = func_8008076C();
         if (sense == 0) {
             if (D_800E87E6 & 0x8000) {
@@ -185,124 +176,118 @@ u32 func_80080170(void) {
             D_800EA150->transferInfo.bmCtlShadow = D_800E87DC;
             D_800EA150->transferInfo.seqCtlShadow = D_800E87E0;
             if (D_800E87E6 & 0x8000) {
+                u16 bnum;
+
                 D_800EA150->transferInfo.cmdType = OS_WRITE;
                 osWritebackDCache(info.dram, info.blkBytes * D_800E87F0.rdwr_blocks);
                 osEPiStartDma(D_800EA150, &D_800EA158, OS_WRITE);
                 osRecvMesg(&D_800E8790, NULL, OS_MESG_BLOCK);
                 D_800E87DC = D_800EA150->transferInfo.bmCtlShadow;
                 D_800E87E0 = D_800EA150->transferInfo.seqCtlShadow;
-                sense = D_800EA150->transferInfo.block[D_800EA150->transferInfo.blockNum].errStatus;
+                bnum = D_800EA150->transferInfo.blockNum;
+                sense = D_800EA150->transferInfo.block[bnum].errStatus;
                 if (sense == 0) {
-                    return 0;
+                    return sense;
                 }
                 goto error;
-            }
+            } else {
+                if (D_800E87E6 & 0x4000) {
+                    osRecvMesg(&D_800E7A98, NULL, OS_MESG_BLOCK);
+                    osSendMesg(&D_800E7A98, NULL, OS_MESG_NOBLOCK);
+                }
+                D_800EA150->transferInfo.cmdType = OS_READ;
+                osInvalDCache(info.dram, info.blkBytes * D_800E87F0.rdwr_blocks);
+                osEPiStartDma(D_800EA150, &D_800EA158, OS_READ);
+                block = 0;
+                while (D_800E87F0.rdwr_blocks != 0) {
+                    osRecvMesg(&D_800E8790, NULL, OS_MESG_BLOCK);
+                    D_800E87DC = D_800EA150->transferInfo.bmCtlShadow;
+                    D_800E87E0 = D_800EA150->transferInfo.seqCtlShadow;
+                    sense = D_800EA150->transferInfo.block[block].errStatus;
+                    if (sense != 0) {
+                        goto error;
+                    }
+                    if (D_800E87E6 & 0x2000) {
+                        return 0;
+                    }
+                    if (D_800EA150->transferInfo.block[block].C1ErrNum) {
+                        if (D_800EA150->transferInfo.block[block].C1ErrSector[0] < 0x55) {
+                            u8* c2;
+                            u32 c2size;
 
-            i = 0;
-            if (D_800E87E6 & 0x4000) {
-                osRecvMesg(&D_800E7A98, NULL, OS_MESG_BLOCK);
-                osSendMesg(&D_800E7A98, NULL, OS_MESG_NOBLOCK);
-            }
-            D_800EA150->transferInfo.cmdType = OS_READ;
-            osInvalDCache(info.dram, info.blkBytes * D_800E87F0.rdwr_blocks);
-            osEPiStartDma(D_800EA150, &D_800EA158, OS_READ);
-            if (D_800E87F0.rdwr_blocks == 0) {
-                return 0;
-            }
-            while (TRUE) {
-                osRecvMesg(&D_800E8790, NULL, OS_MESG_BLOCK);
-                blk = &D_800EA150->transferInfo.block[i];
-                D_800E87DC = D_800EA150->transferInfo.bmCtlShadow;
-                D_800E87E0 = D_800EA150->transferInfo.seqCtlShadow;
-                sense = blk->errStatus;
-                if (sense != 0) {
-                    goto error;
-                }
-                if (D_800E87E6 & 0x2000) {
-                    return 0;
-                }
-                if (blk->C1ErrNum != 0) {
-                    if (blk->C1ErrSector[0] < 0x55) {
+                            if (D_800E87F0.rdwr_blocks == 1) {
+                                osEPiReadIo(D_800EA150, 0x05000514, &sense); // ASIC_ERR_SECTOR
+                                if (sense & 0x10000000) {
+                                    sense = 4;
+                                    goto error;
+                                }
+                            }
+                            if (block == 0) {
+                                c2 = D_800E9A00[0];
+                            } else {
+                                c2 = D_800E9A00[1];
+                            }
+                            c2size = info.secBytes * 4;
+                            info.c2end = c2 + c2size;
+                            osInvalDCache(c2, c2size);
+                            info.errNum = D_800EA150->transferInfo.block[block].C1ErrNum;
+                            info.errSector[0] = D_800EA150->transferInfo.block[block].C1ErrSector[0];
+                            info.errSector[1] = D_800EA150->transferInfo.block[block].C1ErrSector[1];
+                            info.errSector[2] = D_800EA150->transferInfo.block[block].C1ErrSector[2];
+                            info.errSector[3] = D_800EA150->transferInfo.block[block].C1ErrSector[3];
+                            osRecvMesg(&D_800E7A98, NULL, OS_MESG_BLOCK);
+                            D_800E87E6 |= 0x4000;
+                            D_800EA140 = info;
+                            osSendMesg(&D_800E8778, (OSMesg)0x80000, OS_MESG_BLOCK);
+                        }
+                    } else {
                         if (D_800E87F0.rdwr_blocks == 1) {
-                            osEPiReadIo(D_800EA150, 0x05000514, &sense);
-                            if (sense & 0x10000000) {
-                                sense = 4;
+                            if ((*(u32*)&D_800E9A00[block][0x00] | *(u32*)&D_800E9A00[block][0x04] |
+                                 *(u32*)&D_800E9A00[block][0x08] | *(u32*)&D_800E9A00[block][0x0C]) != 0) {
+                                sense = 0x17;
                                 goto error;
                             }
                         }
-                        if (i == 0) {
-                            c2 = D_800E9A00;
-                        } else {
-                            c2 = D_800E9DA0;
-                        }
-                        info.c2end = c2 + info.secBytes * 4;
-                        osInvalDCache(c2, info.secBytes * 4);
-                        blk = &D_800EA150->transferInfo.block[i];
-                        info.errNum = blk->C1ErrNum;
-                        info.errSector[0] = blk->C1ErrSector[0];
-                        info.errSector[1] = blk->C1ErrSector[1];
-                        info.errSector[2] = blk->C1ErrSector[2];
-                        info.errSector[3] = blk->C1ErrSector[3];
-                        osRecvMesg(&D_800E7A98, NULL, OS_MESG_BLOCK);
-                        D_800E87E6 |= 0x4000;
-                        D_800EA140 = info;
-                        osSendMesg(&D_800E8778, (OSMesg)0x80000, OS_MESG_BLOCK);
                     }
-                } else if (D_800E87F0.rdwr_blocks == 1) {
-                    c2w = (u32*)(D_800E9A00 + i * 0x3A0);
-                    if ((c2w[3] | c2w[0] | c2w[1] | c2w[2]) != 0) {
-                        sense = 0x17;
-                        goto error;
-                    }
-                }
-                i++;
-                info.dram += info.blkBytes;
-                D_800E87F0.unkA ^= 1;
-                D_800E87F0.rdwr_blocks--;
-                if (D_800E87F0.rdwr_blocks == 0) {
-                    return 0;
+                    block++;
+                    info.dram += info.blkBytes;
+                    D_800E87F0.unkA ^= 1;
+                    D_800E87F0.rdwr_blocks--;
                 }
             }
+            return 0;
         }
-
     error:
         if (sense == 0x16) {
             sense = func_800808BC();
         }
-        while (TRUE) {
-            if (func_80081100(sense) != 0 || (D_800E87E6 & 0x1000)) {
-                return sense;
-            }
-            if (retry == 0x40) {
-                return sense;
-            }
-            retry++;
-            if ((retry & 7) == 0) {
-                sense = func_80080E70(0x30001, 0);
-                if (sense != 0) {
-                    continue;
-                }
-            }
-            if (sense == 0x18 || (sense == 0x17 && retry == 0x20)) {
-                sense = func_80080F94();
-                if (sense != 0) {
-                    continue;
-                }
-            }
-            if (D_800E87E6 & 0x8000) {
-                sense = func_8008100C(1);
-            } else {
-                sense = func_8008100C(0);
-            }
-            if (sense == 0) {
-                break;
+    retry_check:
+        if (func_80081100(sense) || (D_800E87E6 & 0x1000) || retry++ == 0x40) {
+            break;
+        }
+        if ((retry & 7) == 0) {
+            sense = func_80080E70(0x30001, 0);
+            if (sense != 0) {
+                goto retry_check;
             }
         }
+        if (sense == 0x18 || (sense == 0x17 && retry == 0x20)) {
+            sense = func_80080F94();
+            if (sense != 0) {
+                goto retry_check;
+            }
+        }
+        if (D_800E87E6 & 0x8000) {
+            sense = func_8008100C(1);
+        } else {
+            sense = func_8008100C(0);
+        }
+        if (sense != 0) {
+            goto retry_check;
+        }
     }
+    return sense;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/80BE0", func_80080170);
-#endif
 
 // IDO-compiled libleo
 s32 func_8008076C(void) {

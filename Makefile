@@ -285,6 +285,8 @@ build/src/overlays/ovl_40_ResultsScene/259EB0.c.o: CFLAGS = -G0 -mips3 -mgp32 -m
 build/src/overlays/ovl_64_ResultsEternalStar2/2B1670.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_31 225DF0.c: nop between mul.s in func_800FF35C (mul fix on)
 build/src/overlays/ovl_31_PiranhasPursuit/225DF0.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
+# ovl_31 222320.c: nop before a mul.s at a branch target in func_800F8114 (mul fix on)
+build/src/overlays/ovl_31_PiranhasPursuit/222320.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_70 2F40C0.c: nop between mul.s in func_800F846C (mul fix on)
 build/src/overlays/ovl_70_TestingRoom/2F40C0.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_06 105EA0.c: nop between back-to-back mul.d in func_800FFA64 (mul fix on)
@@ -494,7 +496,7 @@ $(BUILD_DIR)/src/%.c.o: src/%.c
 # ido: the libleo units, built by Nintendo with IDO 5.3 (`make -C tools` fetches it and asm-processor).
 # asm-processor puts each INCLUDE_ASM function into the IDO object; the .s copies it reads drop any
 # `.set` lines (its prelude sets noat/noreorder).
-IDO_UNITS := build/src/80770.c.o build/src/80BE0.c.o build/src/81F20.c.o build/src/82AF0.c.o build/src/83960.c.o build/src/84A60.c.o build/src/85250.c.o build/src/85340.c.o build/src/853E0.c.o build/src/857D0.c.o build/src/85890.c.o build/src/85B70.c.o build/src/85CA0.c.o
+IDO_UNITS := build/src/80770.c.o build/src/80BE0.c.o build/src/81F20.c.o build/src/821F0.c.o build/src/82AF0.c.o build/src/83960.c.o build/src/84A60.c.o build/src/850F0.c.o build/src/85250.c.o build/src/85340.c.o build/src/853E0.c.o build/src/85730.c.o build/src/857D0.c.o build/src/85890.c.o build/src/85B70.c.o build/src/85CA0.c.o
 IDO_CFLAGS := -O2 -G0 -mips2 -non_shared -Xcpluscomm
 build/src/81F20.c.o: IDO_RODATA_SIZE = 0x88
 $(IDO_UNITS): $(BUILD_DIR)/src/%.c.o: src/%.c

@@ -1,17 +1,15 @@
 #include "leocmd.h"
 
-// libleo: leoReadDiskId, leoRead and leoRead_common, leoRezero.
+// libleo: leoReadDiskId, leoRead and leoRead_common.
 
 extern volatile u16 D_800E87E6; // transfer mode flags
 
 #ifdef NON_MATCHING
-// leoReadDiskId: read the disk ID from the first system-area lba that reads
+// leoReadDiskId (IDO keeps the saved command pointer on the stack, retail in s0 with s8 used): read the disk ID from the first system-area lba that reads
 void func_800847E0(void) {
     LEOCmdReadDiskId* saved = D_800E87D8;
     LEOCmdRead tmp;
     u8* lba = D_800CC2A0;
-    u32* dst;
-    u32* src;
 
     D_800E87D8 = &tmp;
     do {
@@ -25,13 +23,7 @@ void func_800847E0(void) {
         }
     } while (lba < D_800CC2A2);
     D_800E87D8 = saved;
-    dst = saved->buffer_pointer;
-    for (src = D_800E9910; src != D_800E9910 + 8; src += 4, dst += 4) {
-        dst[0] = src[0];
-        dst[1] = src[1];
-        dst[2] = src[2];
-        dst[3] = src[3];
-    }
+    *saved->buffer_pointer = D_800E9910;
     LEO_CUR(LEOCmdHeader)->sense_code = tmp.header.sense_code;
     LEO_CUR(LEOCmdHeader)->status = tmp.header.status;
     if (LEO_CUR(LEOCmdHeader)->status == LEO_STATUS_GOOD) {
@@ -50,7 +42,6 @@ void func_80084970(void) {
     func_8008499C(0x18);
 }
 
-#ifdef NON_MATCHING
 // leoRead_common: the read thread does the transfer; 0x80000 asks for C2 correction
 void func_8008499C(u32 start) {
     u32 lba = LEO_CUR(LEOCmdRead)->lba;
@@ -68,60 +59,36 @@ void func_8008499C(u32 start) {
         return;
     }
     if (xfer == 0) {
-        if (lba < 0x10DC) {
-            LEO_CUR(LEOCmdHeader)->sense_code = 0;
-            LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_GOOD;
-        } else {
+        if (lba >= 0x10DC) {
             goto out_of_range;
         }
+        LEO_CUR(LEOCmdHeader)->sense_code = 0;
+        LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_GOOD;
         return;
     }
     D_800E87F0.lba = lba;
-    D_800E87E6 &= 0x3FFF;
+    D_800E87E6 &= ~0xC000;
     osSendMesg(&D_800E7A98, NULL, OS_MESG_NOBLOCK);
     osStartThread(&D_800E7D98);
-    while (TRUE) {
+    for (;;) {
         osRecvMesg(&D_800E8778, (OSMesg*)&msg, OS_MESG_BLOCK);
         switch (msg) {
+            case 0x90000:
+                goto done;
             case 0x80000:
                 func_80082D60();
                 D_800E87E6 &= ~0x4000;
                 osSendMesg(&D_800E7A98, NULL, OS_MESG_NOBLOCK);
                 break;
-            case 0x90000:
-                LEO_CUR(LEOCmdHeader)->sense_code = 0;
-                LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_GOOD;
-                return;
             default:
                 LEO_CUR(LEOCmdHeader)->sense_code = msg;
                 LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
                 return;
         }
     }
-}
-#else
-INCLUDE_ASM("asm/nonmatchings/853E0", func_8008499C);
-#endif
-
-// leoRezero
-void func_80084B30(void) {
-    u8 retry = 8;
-    u8 sense;
-
-    do {
-        if ((sense = func_80080FE4()) == 0) {
-            D_800E87F0.cylinder = 0;
-            D_800E87F0.head = 0;
-            D_800E87F0.zone = 0;
-            LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_GOOD;
-            return;
-        }
-        if (func_80081100(sense) != 0) {
-            break;
-        }
-    } while (retry--);
-    LEO_CUR(LEOCmdHeader)->sense_code = sense;
-    LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
+done:
+    LEO_CUR(LEOCmdHeader)->sense_code = 0;
+    LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_GOOD;
 }
 
 INCLUDE_RODATA("asm/nonmatchings/853E0", D_800CC2A0);
