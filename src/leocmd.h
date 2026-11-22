@@ -124,8 +124,8 @@ s32 func_80081100(u32 sense);
 u8 func_80081210(void);
 
 void func_8008499C(u32 start); // leoRead_common
-u8 func_80083DC4(s32 a, s32 b); // GF(256) multiply
-u8 func_80083E08(s32 a, s32 b); // GF(256) divide
+int func_80083DC4(int a, int b); // GF(256) multiply
+int func_80083E08(int a, int b); // GF(256) divide
 void func_80082DEC(void);
 void func_80082EC0(void);
 void func_80083140(void);
