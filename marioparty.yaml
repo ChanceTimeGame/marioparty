@@ -156,6 +156,7 @@ segments:
       - [0x83960, c] # libleo, after LeoBootGame's encrypted __LeoBootGame2 (0x835CC-0x83960)
       - [0x84A50, pad] # 0x10 zero bytes after 83960.c's (16-byte padded) .text
       - [0x84A60, c]
+      - [0x850F0, c] # leoinquiry.c, leomode_sel.c
       - [0x85250, c] # IDO pads each retail file's .text to 16 bytes: one unit per padded boundary
       - [0x85340, c]
       - [0x853E0, c]
