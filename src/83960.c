@@ -66,14 +66,18 @@ extern u8 D_800E99F8[];          // scratch sector (end) for an out-of-range era
 extern LEOCmdRead D_800C6450;    // read command template for the system area
 extern u8 D_800CC2A0[];          // system-area lbas tried in turn (2)
 extern u8 D_800CC2A2[];
-extern u32 D_800E9910[8];        // disk ID read from the system area
+typedef struct LEODiskIdBuf {
+    /* 0x00 */ u32 words[8];
+} LEODiskIdBuf;
+
+extern LEODiskIdBuf D_800E9910; // disk ID read from the system area
 extern OSMesgQueue D_800E7A98;
 extern u8 D_800CC2B0[];          // RTC field maxima
 extern u8 D_800CC2B8[];          // days per month
 
 typedef struct LEOCmdReadDiskId {
     /* 0x00 */ LEOCmdHeader header;
-    /* 0x0C */ u32* buffer_pointer;
+    /* 0x0C */ LEODiskIdBuf* buffer_pointer;
 } LEOCmdReadDiskId;
 
 typedef struct LEOCmdLBAConv {

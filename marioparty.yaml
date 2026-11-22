@@ -159,6 +159,7 @@ segments:
       - [0x85250, c] # IDO pads each retail file's .text to 16 bytes: one unit per padded boundary
       - [0x85340, c]
       - [0x853E0, c]
+      - [0x85730, c] # leorezero.c
       - [0x857D0, c]
       - [0x85890, c]
       - [0x85B70, c] # leowrite.c: own unit (D_800E87E6 not volatile there)
