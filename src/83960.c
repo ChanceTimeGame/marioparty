@@ -66,14 +66,18 @@ extern u8 D_800E99F8[];          // scratch sector (end) for an out-of-range era
 extern LEOCmdRead D_800C6450;    // read command template for the system area
 extern u8 D_800CC2A0[];          // system-area lbas tried in turn (2)
 extern u8 D_800CC2A2[];
-extern u32 D_800E9910[8];        // disk ID read from the system area
+typedef struct LEODiskIdBuf {
+    /* 0x00 */ u32 words[8];
+} LEODiskIdBuf;
+
+extern LEODiskIdBuf D_800E9910; // disk ID read from the system area
 extern OSMesgQueue D_800E7A98;
 extern u8 D_800CC2B0[];          // RTC field maxima
 extern u8 D_800CC2B8[];          // days per month
 
 typedef struct LEOCmdReadDiskId {
     /* 0x00 */ LEOCmdHeader header;
-    /* 0x0C */ u32* buffer_pointer;
+    /* 0x0C */ LEODiskIdBuf* buffer_pointer;
 } LEOCmdReadDiskId;
 
 typedef struct LEOCmdLBAConv {
@@ -119,8 +123,8 @@ s32 func_80081100(u32 sense);
 u8 func_80081210(void);
 
 void func_8008499C(u32 start); // leoRead_common
-u8 func_80083DC4(s32 a, s32 b); // GF(256) multiply
-u8 func_80083E08(s32 a, s32 b); // GF(256) divide
+int func_80083DC4(int a, int b); // GF(256) multiply
+int func_80083E08(int a, int b); // GF(256) divide
 void func_80082DEC(void);
 void func_80082EC0(void);
 void func_80083140(void);
@@ -170,283 +174,376 @@ void func_80082DEC(void) {
     }
 }
 
-#ifdef NON_MATCHING
-// two erroneous sectors: solve for both from the two C2 syndromes
+// two erroneous sectors: solve for both from the two C2 syndromes (leoC2_double_ecc)
 void func_80082EC0(void) {
-    u32 e1 = D_800EA140.errSector[0];
-    u32 e2 = D_800EA140.errSector[1];
-    u8* a2 = &D_800CBDD0[0x58 - e2]; // alpha^(88 - e2)
-    u8 k;
-    u32 n;
-    u8* p1;
-    u8* p2;
-    u8* c2;
-    u8 s0;
-    u8 s1;
-    u8 v;
+    unsigned int s0;
+    unsigned int error_k;
+    u8* pointer1;
+    u8* pointer2;
+    unsigned int k;
+    unsigned int m;
+    unsigned int a;
+    unsigned int d;
+    unsigned int byte;
+    u8* p_s;
 
-    k = D_800CBFD0[func_80083E08(1, D_800CBDD0[0x58 - e2] ^ D_800CBDD0[0x58 - e1])];
-    n = D_800EA140.secBytes;
+    k = 0x58 - D_800EA140.errSector[0];
+    m = 0x58 - D_800EA140.errSector[1];
+    d = D_800CBDD0[k] ^ D_800CBDD0[m];
+    d = D_800CBFD0[func_80083E08(1, d)];
+    byte = D_800EA140.secBytes;
+
     if (D_800EA140.errSector[1] < 0x55) {
-        p2 = D_800EA140.dram + (D_800EA140.errSector[1] + 1) * n;
-    } else {
-        if (D_800EA140.errSector[0] >= 0x55) {
-            return;
-        }
-        p2 = D_800E99F8;
+        goto c2_2_2;
     }
-    p1 = D_800EA140.dram + (D_800EA140.errSector[0] + 1) * n;
-    c2 = D_800EA140.c2end;
-    for (; n != 0; n--) {
-        c2 -= 4;
-        p1--;
-        s0 = c2[0];
-        if (s0 != 0) {
-            s1 = c2[1] ^ a2[D_800CBFD0[s0]];
-        } else {
-            s1 = c2[1];
-        }
-        p2--;
-        if (s1 != 0) {
-            v = D_800CBDD0[D_800CBFD0[s1] + k];
-            *p1 ^= v;
-            *p2 ^= v ^ s0;
-        } else {
-            *p2 ^= s0;
-        }
+    pointer2 = D_800E99F8;
+    if (D_800EA140.errSector[0] < 0x55) {
+        goto c2_2_1;
     }
-}
-#else
-INCLUDE_ASM("asm/nonmatchings/83960", func_80082EC0);
-#endif
+    return;
 
-#ifdef NON_MATCHING
-// three erroneous sectors: invert the 3x3 Vandermonde system once, then correct each byte column
-void func_80083140(void) {
-    u8 a = D_800CBDD0[0x58 - D_800EA140.errSector[0]];
-    u8 b = D_800CBDD0[0x58 - D_800EA140.errSector[1]];
-    u8 c = D_800CBDD0[0x58 - D_800EA140.errSector[2]];
-    u8 a2, b2, c2sq;
-    u8 m10, m11, m12; // row coefficients (logs) for sector 1
-    u8 m20, m21, m22; // sector 2
-    u8 m30, m31, m32; // sector 3
-    u8 det;
-    u8 d1, d2, d3;
-    u32 n;
-    u8* p1;
-    u8* p2;
-    u8* p3;
-    u8* c2;
-    u8 x, lx;
-    u8 v1, v2, v3;
+c2_2_2:
+    pointer2 = &D_800EA140.dram[(D_800EA140.errSector[1] + 1) * byte];
+c2_2_1:
+    pointer1 = &D_800EA140.dram[(D_800EA140.errSector[0] + 1) * byte];
+    p_s = D_800EA140.c2end;
 
-    c2sq = func_80083DC4(c, c);
-    b2 = func_80083DC4(b, b);
-    a2 = func_80083DC4(a, a);
-    d1 = func_80083DC4(c, b2) ^ func_80083DC4(b, c2sq);
-    d2 = func_80083DC4(a, c2sq) ^ func_80083DC4(c, a2);
-    d3 = func_80083DC4(a, b2) ^ func_80083DC4(b, a2);
-    det = func_80083E08(1, d1 ^ d2 ^ d3);
-
-    m10 = D_800CBFD0[d1];
-    m11 = D_800CBFD0[c2sq ^ b2];
-    m12 = D_800CBFD0[b ^ c];
-    m20 = D_800CBFD0[d2];
-    m21 = D_800CBFD0[c2sq ^ a2];
-    m22 = D_800CBFD0[c ^ a];
-    m30 = D_800CBFD0[d3];
-    m31 = D_800CBFD0[b2 ^ a2];
-    m32 = D_800CBFD0[a ^ b];
-    det = D_800CBFD0[det];
-
-    n = D_800EA140.secBytes;
-    if (D_800EA140.errSector[2] < 0x55) {
-        p3 = D_800EA140.dram + (D_800EA140.errSector[2] + 1) * n;
-        p2 = D_800EA140.dram + (D_800EA140.errSector[1] + 1) * n;
-    } else {
-        p3 = D_800E99F8;
-        if (D_800EA140.errSector[1] < 0x55) {
-            p2 = D_800EA140.dram + (D_800EA140.errSector[1] + 1) * n;
-        } else {
-            p2 = D_800E99F8;
-            if (D_800EA140.errSector[0] >= 0x55) {
-                return;
-            }
-        }
-    }
-    p1 = D_800EA140.dram + (D_800EA140.errSector[0] + 1) * n;
-    c2 = D_800EA140.c2end;
     do {
-        c2 -= 4;
-        p1--;
-        p2--;
-        if ((x = c2[0]) != 0) {
-            lx = D_800CBFD0[x];
-            v1 = D_800CBDD0[lx + m10];
-            v2 = D_800CBDD0[lx + m20];
-            v3 = D_800CBDD0[lx + m30];
+        p_s -= 4;
+        s0 = p_s[0];
+        if (s0 != 0) {
+            a = D_800CBDD0[m + D_800CBFD0[s0]] ^ p_s[1];
         } else {
-            v1 = v2 = v3 = 0;
+            a = p_s[1];
         }
-        n--;
-        if ((x = c2[1]) != 0) {
-            lx = D_800CBFD0[x];
-            v1 ^= D_800CBDD0[lx + m11];
-            v2 ^= D_800CBDD0[lx + m21];
-            v3 ^= D_800CBDD0[lx + m31];
+        pointer1--;
+        pointer2--;
+        if (a != 0) {
+            error_k = D_800CBDD0[D_800CBFD0[a] + d];
+            *pointer1 ^= error_k;
+            *pointer2 ^= error_k ^ s0;
+        } else {
+            *pointer2 ^= s0;
         }
-        if ((x = c2[2]) != 0) {
-            lx = D_800CBFD0[x];
-            v1 ^= D_800CBDD0[lx + m12];
-            v2 ^= D_800CBDD0[lx + m22];
-            v3 ^= D_800CBDD0[lx + m32];
-        }
-        p3--;
-        if (v1 != 0) {
-            *p1 ^= D_800CBDD0[D_800CBFD0[v1] + det];
-        }
-        if (v2 != 0) {
-            *p2 ^= D_800CBDD0[D_800CBFD0[v2] + det];
-        }
-        if (v3 != 0) {
-            *p3 ^= D_800CBDD0[D_800CBFD0[v3] + det];
-        }
-    } while (n != 0);
+    } while (--byte != 0);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/83960", func_80083140);
-#endif
+
+// three erroneous sectors (leoC2_3_ecc)
+void func_80083140(void) {
+    unsigned int s0;
+    unsigned int error_i;
+    unsigned int error_j;
+    unsigned int error_k;
+    u8* pointer1;
+    u8* pointer2;
+    u8* pointer3;
+    unsigned int byte;
+    unsigned int ii;
+    unsigned int jj;
+    unsigned int kk;
+    unsigned int c;
+    unsigned int f;
+    unsigned int o;
+    unsigned int b;
+    unsigned int d;
+    unsigned int h;
+    unsigned int a;
+    unsigned int e;
+    unsigned int g;
+    unsigned int p;
+    u8* p_s;
+
+    ii = 0x58 - D_800EA140.errSector[0];
+    jj = 0x58 - D_800EA140.errSector[1];
+    kk = 0x58 - D_800EA140.errSector[2];
+    ii = D_800CBDD0[ii];
+    jj = D_800CBDD0[jj];
+    kk = D_800CBDD0[kk];
+    c = func_80083DC4(kk, kk);
+    f = func_80083DC4(jj, jj);
+    o = func_80083DC4(ii, ii);
+    b = c ^ f;
+    d = c ^ o;
+    h = f ^ o;
+    a = func_80083DC4(jj, c) ^ func_80083DC4(kk, f);
+    e = func_80083DC4(kk, o) ^ func_80083DC4(ii, c);
+    g = func_80083DC4(jj, o) ^ func_80083DC4(ii, f);
+    c = jj ^ kk;
+    f = kk ^ ii;
+    o = ii ^ jj;
+    p = a ^ e ^ g;
+    p = func_80083E08(1, p);
+    a = D_800CBFD0[a];
+    b = D_800CBFD0[b];
+    c = D_800CBFD0[c];
+    d = D_800CBFD0[d];
+    e = D_800CBFD0[e];
+    f = D_800CBFD0[f];
+    g = D_800CBFD0[g];
+    h = D_800CBFD0[h];
+    o = D_800CBFD0[o];
+    p = D_800CBFD0[p];
+    byte = D_800EA140.secBytes;
+    if (D_800EA140.errSector[2] < 0x55) {
+        goto c2_3_3;
+    }
+    pointer3 = D_800E99F8;
+    if (D_800EA140.errSector[1] < 0x55) {
+        goto c2_3_2;
+    }
+    pointer2 = D_800E99F8;
+    if (D_800EA140.errSector[0] < 0x55) {
+        goto c2_3_1;
+    }
+    return;
+
+c2_3_3:
+    pointer3 = &D_800EA140.dram[(D_800EA140.errSector[2] + 1) * byte];
+c2_3_2:
+    pointer2 = &D_800EA140.dram[(D_800EA140.errSector[1] + 1) * byte];
+c2_3_1:
+    pointer1 = &D_800EA140.dram[(D_800EA140.errSector[0] + 1) * byte];
+    p_s = D_800EA140.c2end;
+
+    do {
+        p_s -= 4;
+        s0 = p_s[0];
+        if (s0) {
+            s0 = D_800CBFD0[s0];
+            error_i = D_800CBDD0[s0 + a];
+            error_j = D_800CBDD0[s0 + e];
+            error_k = D_800CBDD0[s0 + g];
+        } else {
+            error_i = error_j = error_k = 0;
+        }
+        s0 = p_s[1];
+        if (s0) {
+            s0 = D_800CBFD0[s0];
+            error_i ^= D_800CBDD0[s0 + b];
+            error_j ^= D_800CBDD0[s0 + d];
+            error_k ^= D_800CBDD0[s0 + h];
+        }
+        s0 = p_s[2];
+        if (s0) {
+            s0 = D_800CBFD0[s0];
+            error_i ^= D_800CBDD0[s0 + c];
+            error_j ^= D_800CBDD0[s0 + f];
+            error_k ^= D_800CBDD0[s0 + o];
+        }
+        pointer1--;
+        pointer2--;
+        pointer3--;
+        if (error_i) {
+            *pointer1 ^= D_800CBDD0[D_800CBFD0[error_i] + p];
+        }
+        if (error_j) {
+            *pointer2 ^= D_800CBDD0[D_800CBFD0[error_j] + p];
+        }
+        if (error_k) {
+            *pointer3 ^= D_800CBDD0[D_800CBFD0[error_k] + p];
+        }
+    } while (--byte != 0);
+}
 
 #define GF_MUL func_80083DC4
 #define GF_DIV func_80083E08
 
-#ifdef NON_MATCHING
-// four erroneous sectors: Lagrange weights per sector, then every syndrome's contribution per byte
+// four erroneous sectors (leoC2_4_ecc)
 void func_80083528(void) {
-    u8 A1 = D_800CBDD0[0x58 - D_800EA140.errSector[0]];
-    u8 A2 = D_800CBDD0[0x58 - D_800EA140.errSector[1]];
-    u8 A3 = D_800CBDD0[0x58 - D_800EA140.errSector[2]];
-    u8 A4 = D_800CBDD0[0x58 - D_800EA140.errSector[3]];
-    u8 one = D_800CBDD0[0];
-    u8 iA, iB, iC, iD;
-    u8 BC, CD, DB, DA, AC, AB;
-    u8 q1[4]; // second-syndrome coefficient values (iB^iC^iD, ...)
-    u8 r1[4]; // third-syndrome coefficient values
-    u8 t1[4]; // fourth-syndrome coefficient values
-    u8 W[4];  // Lagrange weights
-    u8 L0[4], L1[4], L2[4], L3[4]; // logs of the weighted coefficients, per syndrome
-    u32 i;
-    u32 n;
-    u8* p[4];
-    u8* c2;
-    u8 x, lx;
-    u8 v[4];
+    unsigned int s0;
+    unsigned int R0;
+    unsigned int R1;
+    unsigned int R2;
+    unsigned int R3;
+    u8* pointer1;
+    u8* pointer2;
+    u8* pointer3;
+    u8* pointer4;
+    unsigned int aa;
+    unsigned int bb;
+    unsigned int dd;
+    unsigned int ee;
+    unsigned int gg;
+    unsigned int hh;
+    unsigned int pp;
+    unsigned int qq;
+    unsigned int ll;
+    unsigned int ii;
+    unsigned int jj;
+    unsigned int kk;
+    unsigned int byte;
+    unsigned int s;
+    unsigned int a;
+    unsigned int e;
+    unsigned int g;
+    unsigned int p;
+    unsigned int c;
+    unsigned int f;
+    unsigned int o;
+    unsigned int r;
+    unsigned int t;
+    unsigned int u;
+    unsigned int v;
+    unsigned int b;
+    unsigned int d;
+    unsigned int h;
+    unsigned int q;
+    u8* p_s;
 
-    iA = GF_DIV(one, A1);
-    iB = GF_DIV(one, A2);
-    iC = GF_DIV(one, A3);
-    iD = GF_DIV(one, A4);
-    BC = GF_MUL(iB, iC);
-    CD = GF_MUL(iC, iD);
-    DB = GF_MUL(iD, iB);
-    DA = GF_MUL(iD, iA);
-    AC = GF_MUL(iA, iC);
-    AB = GF_MUL(iA, iB);
-    r1[0] = BC ^ CD ^ DB;
-    r1[1] = CD ^ DA ^ AC;
-    r1[2] = DA ^ AB ^ DB;
-    r1[3] = AB ^ BC ^ AC;
-    q1[0] = iB ^ iC ^ iD;
-    q1[1] = iC ^ iD ^ iA;
-    q1[2] = iD ^ iA ^ iB;
-    q1[3] = iA ^ iB ^ iC;
-    t1[0] = GF_MUL(GF_MUL(iB, iC), iD);
-    t1[1] = GF_MUL(GF_MUL(iC, iD), iA);
-    t1[2] = GF_MUL(GF_MUL(iD, iA), iB);
-    t1[3] = GF_MUL(GF_MUL(iA, iB), iC);
+    ii = 0x58 - D_800EA140.errSector[0];
+    jj = 0x58 - D_800EA140.errSector[1];
+    kk = 0x58 - D_800EA140.errSector[2];
+    ll = 0x58 - D_800EA140.errSector[3];
 
-    W[0] = GF_DIV(1, GF_MUL(GF_MUL(GF_DIV(A1, A2) ^ 1, GF_DIV(A1, A3) ^ 1), GF_DIV(A1, A4) ^ 1));
-    W[1] = GF_DIV(1, GF_MUL(GF_MUL(GF_DIV(A2, A1) ^ 1, GF_DIV(A2, A3) ^ 1), GF_DIV(A2, A4) ^ 1));
-    W[2] = GF_DIV(1, GF_MUL(GF_MUL(GF_DIV(A3, A1) ^ 1, GF_DIV(A3, A2) ^ 1), GF_DIV(A3, A4) ^ 1));
-    W[3] = GF_DIV(1, GF_MUL(GF_MUL(GF_DIV(A4, A1) ^ 1, GF_DIV(A4, A2) ^ 1), GF_DIV(A4, A3) ^ 1));
+    ii = D_800CBDD0[ii];
+    jj = D_800CBDD0[jj];
+    kk = D_800CBDD0[kk];
+    ll = D_800CBDD0[ll];
+    s = D_800CBDD0[0];
 
-    for (i = 0; i < 4; i++) {
-        L1[i] = D_800CBFD0[GF_MUL(q1[i], W[i])];
-        L2[i] = D_800CBFD0[GF_MUL(r1[i], W[i])];
-        L3[i] = D_800CBFD0[GF_MUL(t1[i], W[i])];
-        L0[i] = D_800CBFD0[W[i]];
-    }
+    aa = func_80083E08(s, ii);
+    bb = func_80083E08(s, jj);
+    ee = func_80083E08(s, kk);
+    dd = func_80083E08(s, ll);
 
-    n = D_800EA140.secBytes;
+    a = func_80083DC4(bb, ee);
+    e = func_80083DC4(ee, dd);
+    g = func_80083DC4(dd, bb);
+    p = func_80083DC4(dd, aa);
+    c = func_80083DC4(aa, ee);
+    f = func_80083DC4(aa, bb);
+
+    b = a ^ e ^ g;
+    d = e ^ p ^ c;
+    h = p ^ f ^ g;
+    q = f ^ a ^ c;
+    a = bb ^ ee ^ dd;
+    e = ee ^ dd ^ aa;
+    g = dd ^ aa ^ bb;
+    p = aa ^ bb ^ ee;
+
+    c = func_80083DC4(func_80083DC4(bb, ee), dd);
+    f = func_80083DC4(func_80083DC4(ee, dd), aa);
+    o = func_80083DC4(func_80083DC4(dd, aa), bb);
+    r = func_80083DC4(func_80083DC4(aa, bb), ee);
+
+    s = func_80083DC4(func_80083DC4(func_80083E08(ii, jj) ^ 1, func_80083E08(ii, kk) ^ 1), func_80083E08(ii, ll) ^ 1);
+    s = func_80083E08(1, s);
+    t = func_80083DC4(func_80083DC4(func_80083E08(jj, ii) ^ 1, func_80083E08(jj, kk) ^ 1), func_80083E08(jj, ll) ^ 1);
+    t = func_80083E08(1, t);
+    u = func_80083DC4(func_80083DC4(func_80083E08(kk, ii) ^ 1, func_80083E08(kk, jj) ^ 1), func_80083E08(kk, ll) ^ 1);
+    u = func_80083E08(1, u);
+    v = func_80083DC4(func_80083DC4(func_80083E08(ll, ii) ^ 1, func_80083E08(ll, jj) ^ 1), func_80083E08(ll, kk) ^ 1);
+    v = func_80083E08(1, v);
+
+    aa = D_800CBFD0[func_80083DC4(a, s)];
+    bb = D_800CBFD0[func_80083DC4(b, s)];
+    c = func_80083DC4(c, s);
+    ee = D_800CBFD0[func_80083DC4(e, t)];
+    dd = D_800CBFD0[func_80083DC4(d, t)];
+    f = func_80083DC4(f, t);
+    gg = D_800CBFD0[func_80083DC4(g, u)];
+    hh = D_800CBFD0[func_80083DC4(h, u)];
+    o = func_80083DC4(o, u);
+    pp = D_800CBFD0[func_80083DC4(p, v)];
+    qq = D_800CBFD0[func_80083DC4(q, v)];
+    r = func_80083DC4(r, v);
+
+    s = D_800CBFD0[s];
+    c = D_800CBFD0[c];
+    t = D_800CBFD0[t];
+    f = D_800CBFD0[f];
+    u = D_800CBFD0[u];
+    o = D_800CBFD0[o];
+    v = D_800CBFD0[v];
+    r = D_800CBFD0[r];
+
+    byte = D_800EA140.secBytes;
+
     if (D_800EA140.errSector[3] < 0x55) {
-        p[3] = D_800EA140.dram + (D_800EA140.errSector[3] + 1) * n;
-        goto sector3;
+        goto c2_4_4;
     }
-    p[3] = D_800E99F8;
+    pointer4 = D_800E99F8;
     if (D_800EA140.errSector[2] < 0x55) {
-    sector3:
-        p[2] = D_800EA140.dram + (D_800EA140.errSector[2] + 1) * n;
-        goto sector2;
+        goto c2_4_3;
     }
-    p[2] = D_800E99F8;
+    pointer3 = D_800E99F8;
     if (D_800EA140.errSector[1] < 0x55) {
-    sector2:
-        p[1] = D_800EA140.dram + (D_800EA140.errSector[1] + 1) * n;
-    } else {
-        p[1] = D_800E99F8;
-        if (D_800EA140.errSector[0] >= 0x55) {
-            return;
-        }
+        goto c2_4_2;
     }
-    p[0] = D_800EA140.dram + (D_800EA140.errSector[0] + 1) * n;
+    pointer2 = D_800E99F8;
+    if (D_800EA140.errSector[0] < 0x55) {
+        goto c2_4_1;
+    }
+    return;
 
-    c2 = D_800EA140.c2end;
+c2_4_4:
+    pointer4 = &D_800EA140.dram[(D_800EA140.errSector[3] + 1) * byte];
+c2_4_3:
+    pointer3 = &D_800EA140.dram[(D_800EA140.errSector[2] + 1) * byte];
+c2_4_2:
+    pointer2 = &D_800EA140.dram[(D_800EA140.errSector[1] + 1) * byte];
+c2_4_1:
+    pointer1 = &D_800EA140.dram[(D_800EA140.errSector[0] + 1) * byte];
+    p_s = D_800EA140.c2end;
+
     do {
-        c2 -= 4;
-        p[0]--;
-        p[1]--;
-        if ((x = c2[0]) != 0) {
-            lx = D_800CBFD0[x];
-            for (i = 0; i < 4; i++) {
-                v[i] = D_800CBDD0[lx + L0[i]];
-            }
+        p_s -= 4;
+        s0 = p_s[0];
+        if (!s0) {
+            R0 = R1 = R2 = R3 = 0;
         } else {
-            v[0] = v[1] = v[2] = v[3] = 0;
+            s0 = D_800CBFD0[s0];
+            R0 = D_800CBDD0[s0 + s];
+            R1 = D_800CBDD0[s0 + t];
+            R2 = D_800CBDD0[s0 + u];
+            R3 = D_800CBDD0[s0 + v];
         }
-        p[2]--;
-        n--;
-        if ((x = c2[1]) != 0) {
-            lx = D_800CBFD0[x];
-            for (i = 0; i < 4; i++) {
-                v[i] ^= (q1[i] != 0) ? D_800CBDD0[lx + L1[i]] : 0;
-            }
+        s0 = p_s[1];
+        if (s0) {
+            s0 = D_800CBFD0[s0];
+            R0 ^= (!a) ? 0 : D_800CBDD0[s0 + aa];
+            R1 ^= (!e) ? 0 : D_800CBDD0[s0 + ee];
+            R2 ^= (!g) ? 0 : D_800CBDD0[s0 + gg];
+            R3 ^= (!p) ? 0 : D_800CBDD0[s0 + pp];
         }
-        if ((x = c2[2]) != 0) {
-            lx = D_800CBFD0[x];
-            for (i = 0; i < 4; i++) {
-                v[i] ^= (r1[i] != 0) ? D_800CBDD0[lx + L2[i]] : 0;
-            }
+        s0 = p_s[2];
+        if (s0) {
+            s0 = D_800CBFD0[s0];
+            R0 ^= (!b) ? 0 : D_800CBDD0[s0 + bb];
+            R1 ^= (!d) ? 0 : D_800CBDD0[s0 + dd];
+            R2 ^= (!h) ? 0 : D_800CBDD0[s0 + hh];
+            R3 ^= (!q) ? 0 : D_800CBDD0[s0 + qq];
         }
-        if ((x = c2[3]) != 0) {
-            lx = D_800CBFD0[x];
-            for (i = 0; i < 4; i++) {
-                v[i] ^= D_800CBDD0[lx + L3[i]];
-            }
+        s0 = p_s[3];
+        if (s0) {
+            s0 = D_800CBFD0[s0];
+            R0 ^= D_800CBDD0[s0 + c];
+            R1 ^= D_800CBDD0[s0 + f];
+            R2 ^= D_800CBDD0[s0 + o];
+            R3 ^= D_800CBDD0[s0 + r];
         }
-        p[3]--;
-        for (i = 0; i < 4; i++) {
-            if (v[i] != 0) {
-                *p[i] ^= v[i];
-            }
+        pointer1--;
+        pointer2--;
+        pointer3--;
+        pointer4--;
+        if (R0) {
+            *pointer1 ^= R0;
         }
-    } while (n != 0);
+        if (R1) {
+            *pointer2 ^= R1;
+        }
+        if (R2) {
+            *pointer3 ^= R2;
+        }
+        if (R3) {
+            *pointer4 ^= R3;
+        }
+    } while (--byte != 0);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/83960", func_80083528);
-#endif
 
 // GF(256) multiply
-u8 func_80083DC4(s32 a, s32 b) {
+int func_80083DC4(int a, int b) {
     if ((a == 0) || (b == 0)) {
         return 0;
     }
@@ -454,7 +551,7 @@ u8 func_80083DC4(s32 a, s32 b) {
 }
 
 // GF(256) divide
-u8 func_80083E08(s32 a, s32 b) {
+int func_80083E08(int a, int b) {
     if ((a == 0) || (b == 0)) {
         return 0;
     }
