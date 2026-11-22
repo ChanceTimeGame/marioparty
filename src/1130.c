@@ -1630,8 +1630,6 @@ void func_80005A04(Object* arg0) {
     D_800CD9B0.z = arg0->unk_18.z;
 }
 
-// register allocation (masked 3): the cos*mag product takes $f12 instead of $f4
-#ifdef NON_MATCHING
 void func_80005A28(omObjData* obj) {
     s16 sx;
     s16 sy;
@@ -1661,7 +1659,6 @@ void func_80005A28(omObjData* obj) {
     f32 vv;
     f32 v1, ny1, v3, v5, frame5, frame2, frame6;
     omObjData* o7;
-    f32 ang;
     f32 acc;
     f32 lim;
     f32 px;
@@ -1748,12 +1745,14 @@ void func_80005A28(omObjData* obj) {
                 }
             }
             if (abs(sx) >= 9 || abs(sy) >= 9) {
+                f32 m;
+                f32 a;
                 D_800ED6B8 = sx / D_800B896C * w->unk_A4;
                 D_800F5254 = -(f32)sy / D_800B896C * w->unk_A4;
-                mag = func_800B1750(D_800ED6B8 * D_800ED6B8 + D_800F5254 * D_800F5254);
-                ang = func_800B0CD8(D_800ED6B8, D_800F5254) + w->unk_60;
-                D_800ED6B8 = func_800AEAC0(ang) * mag;
-                D_800F5254 = func_800AEFD0(ang) * mag;
+                m = func_800B1750(D_800ED6B8 * D_800ED6B8 + D_800F5254 * D_800F5254);
+                a = func_800B0CD8(D_800ED6B8, D_800F5254) + w->unk_60;
+                D_800ED6B8 = func_800AEAC0(a) * m;
+                D_800F5254 = func_800AEFD0(a) * m;
                 if (w->unk_50 & 0x10) {
                     D_800ED6B8 *= 0.2f;
                     D_800F5254 *= 0.2f;
@@ -2192,9 +2191,6 @@ void func_80005A28(omObjData* obj) {
     func_80017DB0(obj);
     func_8001802C(obj);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/1130", func_80005A28);
-#endif
 void func_800078E8(f32 dx, f32 dz, f32 d) {
     Vec3f v;
 
