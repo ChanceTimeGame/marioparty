@@ -7,11 +7,11 @@ extern volatile u16 D_800E87E6; // transfer mode flags
 INCLUDE_RODATA("asm/nonmatchings/84A60", D_800CC1F0);
 
 #ifdef NON_MATCHING
-// leomain: the 64DD command thread
+// leomain: the 64DD command thread (OoT's C; IDO 5.3 lays the attention-error block after the
+// drive-flag switch and keeps 43 in s3)
 void func_80083E60(void* arg) {
     u32 stat;
     u32 sense;
-    u8 command;
 
     ((u8*)&D_800E87FC)[0] = *(vu8*)0xA0000010;
     ((u8*)&D_800E87FC)[1] = *(vu8*)0xA0000090;
@@ -25,7 +25,7 @@ void func_80083E60(void* arg) {
     D_800EA150 = osLeoDiskInit();
     D_800EA158.hdr.pri = OS_MESG_PRI_HIGH;
     D_800EA158.hdr.retQueue = &D_800E8790;
-    osEPiReadIo(D_800EA150, 0x05000508, &stat); // LEO_STATUS
+    osEPiReadIo(D_800EA150, 0x05000508, &stat); // ASIC_STATUS
     if (!(stat & 0x400000) && (stat & 0x6800000)) {
         func_80081250();
     }
@@ -41,61 +41,77 @@ void func_80083E60(void* arg) {
 
         sense = func_80080ADC(0x10001);
         stat = func_80081280();
-        if (stat == 0) {
-            if (sense == 0) {
-                goto dispatch;
-            }
-        } else if ((sense != 3) && (sense != 0x25) && (sense != 0x29) && (sense != 0x2B)) {
-            if (sense == 0x31) {
-                if (func_8008128C() == 0x2B) {
-                    sense = 0x2B;
+
+        do {
+            if (stat == 0) {
+                if (sense == 0) {
+                    continue;
                 }
             } else {
-                sense = func_8008128C();
+                switch (sense) {
+                    case 3:
+                    case 37:
+                    case 41:
+                    case 43:
+                        break;
+                    case 49:
+                        if (func_8008128C() == 43) {
+                            sense = 43;
+                        }
+                        break;
+                    default:
+                        sense = func_8008128C();
+                }
             }
-        }
 
-        command = LEO_CUR(LEOCmdHeader)->command;
-        if (sense == 0x2B) { // medium may have changed
-            if ((command == 2) || (command == 0xD) || (command == 0xE)) {
-                goto dispatch;
-            }
-            if (command == 0xF) {
-                func_800812C0();
-                goto dispatch;
-            }
-        } else if (sense == 0x2F) {
-            switch (command) {
-                case 2:
-                case 8:
-                case 11:
-                case 12:
-                case 13:
-                case 14:
-                case 15:
-                    goto dispatch;
-            }
-        } else if (sense == 0x31) {
-            switch (command) {
-                case 2:
-                case 11:
-                case 13:
-                case 14:
-                case 15:
-                    goto dispatch;
+            switch (sense) {
+                case 47:
+                    switch (LEO_CUR(LEOCmdHeader)->command) {
+                        case 2:
+                        case 8:
+                        case 11:
+                        case 12:
+                        case 13:
+                        case 14:
+                        case 15:
+                            continue;
+                    }
+                    break;
+                case 49:
+                    switch (LEO_CUR(LEOCmdHeader)->command) {
+                        case 2:
+                        case 11:
+                        case 13:
+                        case 14:
+                        case 15:
+                            continue;
+                        default:
+                            sense = 42;
+                    }
+                    break;
+                case 43:
+                    switch (LEO_CUR(LEOCmdHeader)->command) {
+                        case 15:
+                            func_800812C0();
+                            // fallthrough
+                        case 2:
+                        case 13:
+                        case 14:
+                            continue;
+                    }
+                    break;
                 default:
-                    sense = 0x2A;
                     break;
             }
-        }
-        if (command == 3) { // test unit ready
-            ((LEOCmdTestUnitReady*)D_800E87D8)->test = func_80081210();
-        }
-        LEO_CUR(LEOCmdHeader)->sense_code = sense;
-        LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
-        goto done;
 
-    dispatch:
+            if (LEO_CUR(LEOCmdHeader)->command == 3) { // test unit ready
+                LEO_CUR(LEOCmdTestUnitReady)->test = func_80081210();
+            }
+            LEO_CUR(LEOCmdHeader)->sense_code = sense;
+            LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
+            goto done;
+        } while (0);
+
         if (D_800E87E4 == 0) {
             switch (LEO_CUR(LEOCmdHeader)->command) {
                 case 2:
@@ -119,9 +135,7 @@ void func_80083E60(void* arg) {
                         LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
                         goto done;
                     }
-                    sense = func_80080E70(0xB0001, D_800E7B00[5] << 16);
-                    LEO_CUR(LEOCmdHeader)->sense_code = sense;
-                    if (sense != 0) {
+                    if ((LEO_CUR(LEOCmdHeader)->sense_code = func_80080E70(0xB0001, D_800E7B00[5] << 16)) != 0) {
                         LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
                         goto done;
                     }
@@ -135,15 +149,14 @@ void func_80083E60(void* arg) {
                         LEO_CUR(LEOCmdHeader)->status = LEO_STATUS_CHECK_CONDITION;
                         goto done;
                     }
-                    D_800E87E4 = 0xFF;
-                    break;
+                    D_800E87E4 = -1;
             }
         }
         D_800C63F0[LEO_CUR(LEOCmdHeader)->command]();
 
     done:
         if (LEO_CUR(LEOCmdHeader)->control & 0x80) {
-            osSendMesg(LEO_CUR(LEOCmdHeader)->post, (OSMesg)(u32)LEO_CUR(LEOCmdHeader)->sense_code,
+            osSendMesg(LEO_CUR(LEOCmdHeader)->post, (OSMesg)(s32)LEO_CUR(LEOCmdHeader)->sense_code,
                        OS_MESG_BLOCK);
         }
         if (D_800E87E5 != 0) {
