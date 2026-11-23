@@ -278,6 +278,8 @@ build/src/overlays/ovl_7A_DebugRandomPlay/3014C0.c.o: CFLAGS = -G0 -mips3 -mgp32
 build/src/overlays/ovl_29_LimboDance/1E4480.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_29 1E0A30.c (func_800F7E40_LimboDance: nop between the case 3 ldc1 and the shared mul.d tail) has the mul fix on (flag sweep R2)
 build/src/overlays/ovl_29_LimboDance/1E0A30.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
+# ovl_30 21FAD0.c: mul fix on (func_800FE378_DeepSeaDivers is 2 instructions short without it; flag sweep R2)
+build/src/overlays/ovl_30_DeepSeaDivers/21FAD0.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 # ovl_2F 20F570.c (func_800FA8C0: nop between back-to-back mul.s) has the mul fix on, assembled with blank lines stripped
 build/src/overlays/ovl_2F_HandcarHavoc/20F570.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
 build/src/overlays/ovl_17_BoxMountainMayhem/168CA0.c.o: CFLAGS = -G0 -mips3 -mgp32 -mfp32 -D_LANGUAGE_C
