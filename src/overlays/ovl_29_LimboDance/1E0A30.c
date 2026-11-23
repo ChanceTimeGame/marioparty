@@ -586,9 +586,6 @@ void func_800F7B08_LimboDance(omObjData* obj) {
 }
 
 /* The dancer: lean back with A (CPU: func_800F8CA0), step under the bars, fall on a miss. */
-// NON_MATCHING: one nop short: retail has a nop between the case 3 ldc1 and the shared k * c mul.d tail of
-// switch (r), so every later address is off by 4 (masked 92 = only that nop; tried a default case)
-#ifdef NON_MATCHING
 void func_800F7E40_LimboDance(omObjData* obj) {
     LDPlayer* p;
     unk_ovl_2D_struct* m;
@@ -891,9 +888,6 @@ void func_800F7E40_LimboDance(omObjData* obj) {
     func_80025830(obj->model[4], 0.5f, 0.5f, 0.5f);
     func_80025798(obj->model[1], obj->trans.x, 0.0f, 0.0f);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/overlays/ovl_29_LimboDance/1E0A30", func_800F7E40_LimboDance);
-#endif
 
 /* Input: 2 when A was pressed (a human), else the CPU's choice (0..3); -1 for a CPU between
    decisions. Pushes it into the input ring. */
